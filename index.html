@@ -2921,7 +2921,7 @@ const isSupplierType = (s.type === 'supplier');
       <div class="mini-stat"><div class="lbl">Opening</div><div class="val">${rs(tt.opening)}</div></div>
     </div>
 
-    <div class="grid-2" style="margin-bottom:16px">
+       <div class="grid-2" style="margin-bottom:16px">
       <div class="card">
         <div class="card-title">Purchase Bills <small>${bills.length}</small></div>
         ${!bills.length
@@ -2937,7 +2937,10 @@ const isSupplierType = (s.type === 'supplier');
                   <div>${rs(b.total)}</div>
                   <div style="font-size:11px;color:${bal>0?'var(--red)':'var(--green)'}">${bal>0?'Due '+rs(bal):'Paid'}</div>
                 </div>
-                <button class="btn btn-ghost btn-sm" data-bill-del="${b.id}" style="color:var(--red)">Del</button>
+                <div style="display:flex; gap:4px; align-items:center;">
+                  <button class="btn btn-ghost btn-sm" data-bill-view="${b.id}">View</button>
+                  <button class="btn btn-ghost btn-sm" data-bill-del="${b.id}" style="color:var(--red)">Del</button>
+                </div>
               </div>`;
             }).join('')}</div>`}
       </div>
@@ -2992,6 +2995,10 @@ ${companyProducts.length ? `
   $('#btn-edit-c').onclick = ()=> openCompanyForm(s);
   $('#btn-pay-c').onclick = ()=> openSupplierPaymentForm(s);
   $('#btn-buy').onclick = ()=> openPurchaseBillForm(s);
+     /* View a purchase bill */
+  $$('[data-bill-view]').forEach(b=>b.onclick=()=>{
+    openPurchaseBillView(b.dataset.billView);
+  });
 
   /* Delete a purchase bill — safely reverse stock */
   $$('[data-bill-del]').forEach(b=>b.onclick=async()=>{
@@ -3069,6 +3076,84 @@ function openSupplierPaymentForm(s){
     };
   });
 }
+
+/* ---------- View Purchase Bill Details ---------- */
+function openPurchaseBillView(billId) {
+  const bill = DB.supplier_invoices.find(x => x.id === billId);
+  if (!bill) return;
+  
+  const supplier = DB.suppliers.find(x => x.id === bill.supplier_id);
+  const items = DB.supplier_invoice_items.filter(x => x.supplier_invoice_id === billId);
+  const bal = Number(bill.total) - Number(bill.paid);
+
+  // Generate item rows
+  const rowsHtml = items.map(it => `
+    <tr>
+      <td><strong>${esc(it.product_name)}</strong></td>
+      <td style="text-align:center">${fmtNum(it.qty)}</td>
+      <td style="text-align:center;color:var(--text-2)">${esc(it.unit || '-')}</td>
+      <td style="text-align:right">${rs(it.cost)}</td>
+      <td style="text-align:right;font-weight:600">${rs(it.total)}</td>
+    </tr>
+  `).join('');
+
+  openModal(`
+    <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:16px; flex-wrap:wrap; gap:10px;">
+      <div>
+        <h2 style="font-size:18px; font-weight:700;">Purchase Bill: ${esc(bill.bill_no || '—')}</h2>
+        <div style="font-size:13px; color:var(--text-2); margin-top:4px;">
+          From: <b>${esc(supplier?.name || 'Unknown')}</b><br>
+          Date: ${txDT(bill, 'bill_date')}
+        </div>
+      </div>
+      <div style="text-align:right">
+        <div style="font-size:11px; color:var(--text-2); text-transform:uppercase; font-weight:600;">Total Amount</div>
+        <div style="font-size:20px; font-weight:700; color:var(--blue-600);">${rs(bill.total)}</div>
+      </div>
+    </div>
+
+    <div class="tbl-wrap" style="margin-bottom:16px; border:1px solid var(--border); border-radius:8px;">
+      <table>
+        <thead>
+          <tr>
+            <th>Product</th>
+            <th style="text-align:center">Qty</th>
+            <th style="text-align:center">Unit</th>
+            <th style="text-align:right">Cost</th>
+            <th style="text-align:right">Total</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+    </div>
+
+    <div style="display:flex; flex-direction:column; gap:6px; align-items:flex-end; font-size:13px; margin-bottom:16px;">
+      <div style="display:flex; gap:20px; width:200px; justify-content:space-between;">
+        <span style="color:var(--text-2)">Subtotal</span><b>${rs(bill.subtotal)}</b>
+      </div>
+      ${Number(bill.discount) > 0 ? `
+      <div style="display:flex; gap:20px; width:200px; justify-content:space-between;">
+        <span style="color:var(--text-2)">Discount</span><b style="color:var(--red)">- ${rs(bill.discount)}</b>
+      </div>` : ''}
+      <div style="display:flex; gap:20px; width:200px; justify-content:space-between; padding-top:6px; border-top:1px solid var(--border);">
+        <b>Total</b><b>${rs(bill.total)}</b>
+      </div>
+      <div style="display:flex; gap:20px; width:200px; justify-content:space-between;">
+        <span style="color:var(--text-2)">Paid</span><b style="color:var(--green)">${rs(bill.paid)}</b>
+      </div>
+      <div style="display:flex; gap:20px; width:200px; justify-content:space-between;">
+        <span style="color:var(--text-2)">Balance</span><b style="color:${bal > 0 ? 'var(--red)' : 'var(--green)'}">${rs(bal)}</b>
+      </div>
+    </div>
+
+    ${bill.notes ? `<div style="padding:10px; background:#f8fafc; border-radius:8px; font-size:12px; color:var(--text-2); margin-bottom:16px;"><b>Notes:</b> ${esc(bill.notes)}</div>` : ''}
+
+    <div style="display:flex; justify-content:flex-end;">
+      <button class="btn btn-ghost" onclick="closeModal()">Close</button>
+    </div>
+  `);
+}
+
 /* ============================================================
    PART 17 — PURCHASES (adds stock via line items)
    ============================================================ */
