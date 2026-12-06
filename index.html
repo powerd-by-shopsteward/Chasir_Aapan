@@ -1953,38 +1953,41 @@ function renderNewInvoice(content, partyType, preselectPartyId){
     }
   });
 
-   function addLine(p){
+  function addLine(p){
+    const basePrice = Number(p.selling_price) || 0;
+
     if(p.dual){
       const primaryUnit = p.primary_unit === 'pack_unit' ? p.pack_unit : p.base_unit;
+      const packSize = Number(p.pack_size) || 1;
       
-      // Calculate default price based on unit
-      let defaultPrice = Number(p.selling_price) || 0;
+      let price = basePrice;
       if (primaryUnit === p.pack_unit) {
-        defaultPrice = defaultPrice * (Number(p.pack_size) || 1);
+        price = basePrice * packSize;
       }
 
       lines.push({
         product_id:p.id, product_name:p.name, dual:true,
         base_unit:p.base_unit, pack_unit:p.pack_unit,
-        pack_size:Number(p.pack_size)||1,
+        pack_size:packSize,
+        base_price: basePrice, // Store the base price for conversions
         unit:primaryUnit, 
         qty:1, 
-        price: defaultPrice, 
-        total: defaultPrice
+        price: price, 
+        total: price
       });
     } else {
-      const defaultPrice = Number(p.selling_price) || 0;
       lines.push({
         product_id:p.id, product_name:p.name, dual:false,
+        base_price: basePrice,
         unit:p.unit, qty:1, 
-        price: defaultPrice, 
-        total: defaultPrice
+        price: basePrice, 
+        total: basePrice
       });
     }
     renderLines();
   }
 
-    function renderLines(){
+  function renderLines(){
     const box = $('#ni-lines');
     if(!lines.length){
       box.innerHTML = '<p style="color:var(--text-3);font-size:13px;text-align:center;padding:20px 0">No items added yet. Search and add products above.</p>';
@@ -2009,31 +2012,53 @@ function renderNewInvoice(content, partyType, preselectPartyId){
         }).join('')}</tbody>
       </table></div>`;
 
-      // Update the event listeners
       $$('input[data-i]',box).forEach(inp=>inp.oninput = e => {
         const i = +e.target.dataset.i;
         const f = e.target.dataset.f;
-        lines[i][f] = Number(e.target.value)||0;
+        const val = Number(e.target.value)||0;
+        lines[i][f] = val;
+        
+        // FIX: If user manually changes the price, update the base_price so unit switching works correctly
+        if (f === 'price' && lines[i].dual) {
+          if (lines[i].unit === lines[i].pack_unit) {
+            lines[i].base_price = val / lines[i].pack_size;
+          } else {
+            lines[i].base_price = val;
+          }
+        }
+        
         lines[i].total = lines[i].qty * lines[i].price;
         
-        // Only update the total cell, don't re-render the whole table
         const totalCell = box.querySelector(`[data-line-total="${i}"]`);
         if(totalCell) totalCell.textContent = rs(lines[i].total);
         
         updateSummary();
       });
       
+      // Auto-switch price when changing units
       $$('select[data-i]',box).forEach(sel=>sel.onchange = e => {
         const i = +e.target.dataset.i;
-        lines[i].unit = e.target.value;
-        updateSummary(); // No need to re-render the table here either
+        const newUnit = e.target.value;
+        const line = lines[i];
+
+        if (newUnit === line.pack_unit) {
+          line.price = line.base_price * line.pack_size;
+        } else {
+          line.price = line.base_price;
+        }
+        
+        // Round to 2 decimal places to prevent floating point errors like 1.500000001
+        line.price = Math.round(line.price * 100) / 100;
+        line.unit = newUnit;
+        line.total = line.qty * line.price;
+        renderLines();
       });
       
-      // Only the delete button triggers a full re-render because row indexes change
       $$('[data-del]',box).forEach(b=>b.onclick = ()=>{ lines.splice(+b.dataset.del,1); renderLines(); });
     }
     updateSummary();
   }
+
   function updateSummary(){
     const sub = lines.reduce((s,l)=>s + (Number(l.total)||0), 0);
     const disc = Number($('#ni-disc').value)||0;
@@ -2062,17 +2087,14 @@ function renderNewInvoice(content, partyType, preselectPartyId){
   async function saveInvoice(){
     if(!lines.length){ toast('Add at least one item','error'); return null; }
 
-    /* Validate qty & price */
     for(const l of lines){
       if(!(Number(l.qty) > 0)){ toast('Qty must be greater than 0 for ' + l.product_name,'error'); return null; }
       if(!(Number(l.price) > 0)){ toast('Enter selling price for ' + l.product_name,'error'); return null; }
     }
 
-    /* Party */
     const partyId = partySS.getValue();
     if(!partyId){ toast('Please select a ' + partyLabel.toLowerCase(),'error'); return null; }
 
-    /* Date */
     const dEl = document.querySelector('#content input[name="tx_date"]');
     const tEl = document.querySelector('#content input[name="tx_time"]');
     const dv = dEl ? dEl.value : '';
@@ -2080,14 +2102,12 @@ function renderNewInvoice(content, partyType, preselectPartyId){
     if(!dv){ toast('Pick a date','error'); return null; }
     if(isFuture(dv)){ toast('Future dates not allowed','error'); return null; }
 
-    /* Stock check */
     const sc = checkStock(lines);
     if(!sc.ok){
       toast('Not enough stock: ' + sc.productName + ' — need ' + fmtNum(sc.need) + ' ' + sc.unit + ', have ' + fmtNum(sc.available), 'error');
       return null;
     }
 
-    /* Totals */
     const disc = Number($('#ni-disc').value)||0;
     const paid = Number($('#ni-paid').value)||0;
     const notes = $('#ni-notes').value;
@@ -2099,7 +2119,6 @@ function renderNewInvoice(content, partyType, preselectPartyId){
     const total = afterDisc + gstAmt;
     const due = Math.max(0, total - paid);
 
-    /* Insert invoice */
     const invData = {
       invoice_no: nextInvoiceNo(partyType),
       party_id: partyId,
@@ -2116,7 +2135,6 @@ function renderNewInvoice(content, partyType, preselectPartyId){
     const { data: inv, error: invErr } = await sb.from('invoices').insert(invData).select().single();
     if(invErr){ toast(invErr.message,'error'); return null; }
 
-    /* Insert items */
     const itemRows = lines.map(l=>({
       invoice_id: inv.id,
       product_id: l.product_id,
@@ -2133,7 +2151,6 @@ function renderNewInvoice(content, partyType, preselectPartyId){
     const { error: itErr } = await sb.from('invoice_items').insert(itemRows);
     if(itErr){ toast('Items save failed: ' + itErr.message,'error'); return null; }
 
-    /* Deduct stock safely */
     for(const l of lines){
       const ded = lineDeductBaseQty(l);
       const ok = await adjustStock(l.product_id, -ded);
