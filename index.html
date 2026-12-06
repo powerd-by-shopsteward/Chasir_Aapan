@@ -1971,7 +1971,7 @@ function renderNewInvoice(content, partyType, preselectPartyId){
     renderLines();
   }
 
-  function renderLines(){
+    function renderLines(){
     const box = $('#ni-lines');
     if(!lines.length){
       box.innerHTML = '<p style="color:var(--text-3);font-size:13px;text-align:center;padding:20px 0">No items added yet. Search and add products above.</p>';
@@ -1990,29 +1990,37 @@ function renderNewInvoice(content, partyType, preselectPartyId){
             <td><input class="input" type="number" step="any" min="0.01" data-i="${i}" data-f="qty" value="${l.qty}" style="width:80px;padding:6px 8px"></td>
             <td>${unitCell}</td>
             <td><input class="input" type="number" step="any" min="0.01" data-i="${i}" data-f="price" value="${l.price}" placeholder="0.00" style="width:100px;padding:6px 8px"></td>
-            <td style="text-align:right;font-weight:600">${rs(l.total)}</td>
+            <td style="text-align:right;font-weight:600" data-line-total="${i}">${rs(l.total)}</td>
             <td><button class="btn btn-ghost btn-sm" data-del="${i}" style="color:var(--red)">✕</button></td>
           </tr>`;
         }).join('')}</tbody>
       </table></div>`;
 
+      // Update the event listeners
       $$('input[data-i]',box).forEach(inp=>inp.oninput = e => {
         const i = +e.target.dataset.i;
         const f = e.target.dataset.f;
         lines[i][f] = Number(e.target.value)||0;
         lines[i].total = lines[i].qty * lines[i].price;
-        renderLines();
+        
+        // Only update the total cell, don't re-render the whole table
+        const totalCell = box.querySelector(`[data-line-total="${i}"]`);
+        if(totalCell) totalCell.textContent = rs(lines[i].total);
+        
+        updateSummary();
       });
+      
       $$('select[data-i]',box).forEach(sel=>sel.onchange = e => {
         const i = +e.target.dataset.i;
         lines[i].unit = e.target.value;
-        renderLines();
+        updateSummary(); // No need to re-render the table here either
       });
+      
+      // Only the delete button triggers a full re-render because row indexes change
       $$('[data-del]',box).forEach(b=>b.onclick = ()=>{ lines.splice(+b.dataset.del,1); renderLines(); });
     }
     updateSummary();
   }
-
   function updateSummary(){
     const sub = lines.reduce((s,l)=>s + (Number(l.total)||0), 0);
     const disc = Number($('#ni-disc').value)||0;
@@ -3180,7 +3188,7 @@ function openPurchaseBillForm(s, existing){
   `, root => {
 
     /* ---- Inner render helper (closure over billLines) ---- */
-    function renderBillLines(){
+        function renderBillLines(){
       const box = root.querySelector('#bf-lines');
       if(!billLines.length){
         box.innerHTML = '<p style="color:var(--text-3);font-size:13px;text-align:center;padding:16px 0">No items added. Products will be added to stock when you save.</p>';
@@ -3194,7 +3202,7 @@ function openPurchaseBillForm(s, existing){
           <td><input class="input" type="number" step="any" min="0.01" data-i="${i}" data-f="qty" value="${l.qty}" style="width:80px;padding:6px 8px"></td>
           <td style="color:var(--text-2);font-size:12px">${esc(l.unit||'—')}</td>
           <td><input class="input" type="number" step="any" min="0" data-i="${i}" data-f="cost" value="${l.cost}" style="width:100px;padding:6px 8px"></td>
-          <td style="text-align:right;font-weight:600">${rs(l.total)}</td>
+          <td style="text-align:right;font-weight:600" data-bill-total="${i}">${rs(l.total)}</td>
           <td><button type="button" class="btn btn-ghost btn-sm" data-del="${i}" style="color:var(--red)">✕</button></td>
         </tr>`).join('')}</tbody>
       </table></div>`;
@@ -3205,15 +3213,20 @@ function openPurchaseBillForm(s, existing){
           const f = e.target.dataset.f;
           billLines[i][f] = Number(e.target.value)||0;
           billLines[i].total = billLines[i].qty * billLines[i].cost;
-          renderBillLines();
+          
+          // Only update the total cell, don't re-render the whole table
+          const totalCell = box.querySelector(`[data-bill-total="${i}"]`);
+          if(totalCell) totalCell.textContent = rs(billLines[i].total);
+          
+          updateBillSummary();
         };
       });
+      
       box.querySelectorAll('[data-del]').forEach(btn=>{
         btn.onclick = ()=>{ billLines.splice(+btn.dataset.del, 1); renderBillLines(); };
       });
       updateBillSummary();
     }
-
     function updateBillSummary(){
       const sub = billLines.reduce((sum,l)=>sum+(Number(l.total)||0), 0);
       const disc = Number(root.querySelector('#bf-disc').value)||0;
