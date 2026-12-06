@@ -3086,16 +3086,20 @@ function openPurchaseBillView(billId) {
   const items = DB.supplier_invoice_items.filter(x => x.supplier_invoice_id === billId);
   const bal = Number(bill.total) - Number(bill.paid);
 
-  // Generate item rows
-  const rowsHtml = items.map(it => `
-    <tr>
-      <td><strong>${esc(it.product_name)}</strong></td>
-      <td style="text-align:center">${fmtNum(it.qty)}</td>
-      <td style="text-align:center;color:var(--text-2)">${esc(it.unit || '-')}</td>
-      <td style="text-align:right">${rs(it.cost)}</td>
-      <td style="text-align:right;font-weight:600">${rs(it.total)}</td>
-    </tr>
-  `).join('');
+  let rowsHtml = '';
+  if (items.length === 0) {
+    rowsHtml = `<tr><td colspan="5" style="text-align:center; padding:20px; color:var(--text-3)">No products found. (This bill was created before the product-saving fix).</td></tr>`;
+  } else {
+    rowsHtml = items.map(it => `
+      <tr>
+        <td><strong>${esc(it.product_name)}</strong></td>
+        <td style="text-align:center">${fmtNum(it.qty)}</td>
+        <td style="text-align:center;color:var(--text-2)">${esc(it.unit || '-')}</td>
+        <td style="text-align:right">${rs(it.cost)}</td>
+        <td style="text-align:right;font-weight:600">${rs(it.total)}</td>
+      </tr>
+    `).join('');
+  }
 
   openModal(`
     <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:16px; flex-wrap:wrap; gap:10px;">
@@ -3480,7 +3484,8 @@ function openPurchaseBillForm(s, existing){
         const bill = ins.data;
 
         /* 2) Insert items */
-        await sb.from('supplier_invoice_items').insert(billLines.map(l=>({
+               /* 2) Insert items */
+        const { error: itemErr } = await sb.from('supplier_invoice_items').insert(billLines.map(l=>({
           supplier_invoice_id: bill.id,
           product_id: l.product_id,
           product_name: l.product_name,
@@ -3489,6 +3494,12 @@ function openPurchaseBillForm(s, existing){
           cost: l.cost,
           total: l.total
         })));
+        if(itemErr) {
+          toast('Failed to save products: ' + itemErr.message, 'error');
+          await sb.from('supplier_invoices').delete().eq('id', bill.id); // Rollback
+          btn.disabled = false; btn.textContent = 'Save'; 
+          return;
+        }
 
         /* 3) Add stock safely (Calculating base units) */
         for(const l of billLines){
