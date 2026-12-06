@@ -1095,6 +1095,7 @@ const NAV_LINKS = [
   { group:'Reports', items:[
     {href:'#/pnl', icon:'💹', label:'Profit & Loss'},
     {href:'#/reports', icon:'📋', label:'Reports'}
+       {href:'#/gst-reports', icon:'🧾', label:'GST Reports'}
   ]},
   { group:'Settings', items:[
     {href:'#/myshop', icon:'⚙️', label:'My Shop'},
@@ -4545,6 +4546,263 @@ function renderReports(content){
 
   load();
 }
+
+/* ============================================================
+   PART 22.5 — GST REPORTS (With Excel & PDF Export)
+   ============================================================ */
+function renderGstReports(content){
+  const today = todayStr();
+  const firstOfMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0,10);
+  
+  // Variables to hold the currently loaded data for exporting
+  let currentSales = [];
+  let currentPurchases = [];
+  let currentTotals = { outTaxable: 0, outGst: 0, inTaxable: 0, inGst: 0, netGst: 0, from: '', to: '' };
+
+  content.innerHTML = `
+    <div class="page-head">
+      <div><h1>GST Reports</h1><p>Tax breakdown for your CA</p></div>
+      <div class="page-actions">
+        <button class="btn btn-primary" id="gst-export-btn">📥 Export Report</button>
+      </div>
+    </div>
+    
+    <div class="card" style="margin-bottom:16px;display:flex;gap:10px;flex-wrap:wrap;align-items:end">
+      <div><label class="label">From</label><input class="input" type="date" id="gst-from" value="${firstOfMonth}" max="${today}"></div>
+      <div><label class="label">To</label><input class="input" type="date" id="gst-to" value="${today}" max="${today}"></div>
+      <div><label class="label">&nbsp;</label><button class="btn btn-primary" id="gst-load">Load</button></div>
+      <div style="flex:1"></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <button class="btn btn-ghost btn-sm" id="gst-month">This month</button>
+        <button class="btn btn-ghost btn-sm" id="gst-year">This year</button>
+      </div>
+    </div>
+
+    <div class="grid-4" id="gst-stats" style="margin-bottom:16px"></div>
+
+    <div class="grid-2" style="margin-bottom:16px">
+      <div class="card">
+        <div class="card-title" style="color:var(--blue-700)">Output GST (Sales)</div>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th>Invoice</th><th>Party (GSTIN)</th><th style="text-align:right">Taxable Val</th><th style="text-align:right">GST Amt</th></tr></thead>
+            <tbody id="gst-sales-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title" style="color:var(--amber)">Input GST (Purchases)</div>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th>Bill No</th><th>Supplier (GSTIN)</th><th style="text-align:right">Taxable Val</th><th style="text-align:right">GST Amt</th></tr></thead>
+            <tbody id="gst-purchase-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  `;
+
+  function load(){
+    const from = $('#gst-from').value;
+    const to = $('#gst-to').value;
+    
+    // 1. Filter Sales Invoices
+    currentSales = DB.invoices.filter(i => {
+      const d = txDate(i,'invoice_date');
+      return i.gst_enabled && d >= from && d <= to && i.total >= 0; // exclude returns
+    });
+
+    // 2. Filter Purchase Bills
+    currentPurchases = DB.supplier_invoices.filter(b => {
+      const d = txDate(b,'bill_date');
+      return b.gst_enabled && d >= from && d <= to;
+    });
+
+    // 3. Calculate Totals
+    let outTaxable = 0, outGst = 0;
+    currentSales.forEach(i => {
+      outTaxable += (Number(i.total) - Number(i.gst_amount));
+      outGst += Number(i.gst_amount);
+    });
+
+    let inTaxable = 0, inGst = 0;
+    currentPurchases.forEach(b => {
+      inTaxable += (Number(b.total) - Number(b.gst_amount));
+      inGst += Number(b.gst_amount);
+    });
+
+    const netGst = outGst - inGst;
+    currentTotals = { outTaxable, outGst, inTaxable, inGst, netGst, from, to };
+
+    // 4. Render KPI Cards
+    $('#gst-stats').innerHTML = `
+      <div class="kpi">
+        <div class="kpi-head"><div class="kpi-label">Output GST (Sales)</div><div class="kpi-icon" style="background:var(--blue-50);color:var(--blue-600)">📤</div></div>
+        <div class="kpi-value">${rs(outGst)}</div>
+        <div class="kpi-trend">On ${rs(outTaxable)} sales</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-head"><div class="kpi-label">Input GST (Purchases)</div><div class="kpi-icon" style="background:var(--amber-bg);color:var(--amber)">📥</div></div>
+        <div class="kpi-value">${rs(inGst)}</div>
+        <div class="kpi-trend">On ${rs(inTaxable)} purchases</div>
+      </div>
+      <div class="kpi" style="grid-column: span 2; background:#f8fafc; border-color:var(--blue-200)">
+        <div class="kpi-head"><div class="kpi-label" style="color:var(--blue-700); font-weight:700;">Net GST Payable to Govt</div><div class="kpi-icon" style="background:var(--blue-100);color:var(--blue-700)">⚖️</div></div>
+        <div class="kpi-value" style="color:${netGst >= 0 ? 'var(--blue-700)' : 'var(--green)'}; font-size:28px;">${rs(netGst)}</div>
+        <div class="kpi-trend">Output Tax minus Input Tax</div>
+      </div>
+    `;
+
+    // 5. Render Sales Table
+    const sBody = $('#gst-sales-body');
+    if(!currentSales.length){
+      sBody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:20px;color:var(--text-2)">No GST sales in this range</td></tr>';
+    } else {
+      sBody.innerHTML = currentSales.map(i => {
+        const p = i.party_type === 'retailer' ? DB.retailers.find(x=>x.id===i.party_id) : DB.farmers.find(x=>x.id===i.party_id);
+        const gstin = p?.gstin ? `<br><span style="font-size:10px;color:var(--text-3)">${esc(p.gstin)}</span>` : '';
+        return `<tr>
+          <td><a href="#/invoice/${i.id}" style="font-weight:600">${esc(i.invoice_no)}</a></td>
+          <td>${esc(p?.name || '—')}${gstin}</td>
+          <td style="text-align:right">${rs(Number(i.total) - Number(i.gst_amount))}</td>
+          <td style="text-align:right;font-weight:600;color:var(--blue-600)">${rs(i.gst_amount)}</td>
+        </tr>`;
+      }).join('');
+    }
+
+    // 6. Render Purchase Table
+    const pBody = $('#gst-purchase-body');
+    if(!currentPurchases.length){
+      pBody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:20px;color:var(--text-2)">No GST purchases in this range</td></tr>';
+    } else {
+      pBody.innerHTML = currentPurchases.map(b => {
+        const s = DB.suppliers.find(x=>x.id===b.supplier_id);
+        const gstin = s?.gst ? `<br><span style="font-size:10px;color:var(--text-3)">${esc(s.gst)}</span>` : '';
+        return `<tr>
+          <td><strong>${esc(b.bill_no||'—')}</strong></td>
+          <td>${esc(s?.name || '—')}${gstin}</td>
+          <td style="text-align:right">${rs(Number(b.total) - Number(b.gst_amount))}</td>
+          <td style="text-align:right;font-weight:600;color:var(--amber)">${rs(b.gst_amount)}</td>
+        </tr>`;
+      }).join('');
+    }
+  }
+
+  // --- EXPORT LOGIC ---
+  $('#gst-export-btn').onclick = () => {
+    openModal(`
+      <h2 style="font-size:18px;font-weight:600;margin-bottom:14px">Export GST Report</h2>
+      <p style="font-size:13px;color:var(--text-2);margin-bottom:20px;">Choose the format for your CA to review.</p>
+      <div style="display:flex;flex-direction:column;gap:10px;">
+        <button class="btn btn-ghost" id="exp-excel" style="justify-content:flex-start; padding:14px; font-size:14px;">
+          <span style="font-size:20px; margin-right:10px;">📊</span> 
+          <div style="text-align:left;">
+            <b style="display:block;">Excel / CSV</b>
+            <span style="font-size:11px; color:var(--text-2); font-weight:400;">Best for accountants to edit or import</span>
+          </div>
+        </button>
+        <button class="btn btn-ghost" id="exp-pdf" style="justify-content:flex-start; padding:14px; font-size:14px;">
+          <span style="font-size:20px; margin-right:10px;">📄</span> 
+          <div style="text-align:left;">
+            <b style="display:block;">PDF Document</b>
+            <span style="font-size:11px; color:var(--text-2); font-weight:400;">Clean, formatted summary to view or print</span>
+          </div>
+        </button>
+      </div>
+      <div style="display:flex;justify-content:flex-end;margin-top:20px;">
+        <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+      </div>
+    `, root => {
+      
+      // 1. EXCEL (CSV) LOGIC
+      root.querySelector('#exp-excel').onclick = () => {
+        const escCsv = (str) => `"${String(str || '').replace(/"/g, '""')}"`;
+        let csv = '\uFEFF'; // BOM for Excel UTF-8 support
+        
+        csv += `GST Report (${fmtDate(currentTotals.from)} to ${fmtDate(currentTotals.to)})\n\n`;
+        csv += `Summary\n`;
+        csv += `Output GST (Sales),${currentTotals.outGst}\n`;
+        csv += `Input GST (Purchases),${currentTotals.inGst}\n`;
+        csv += `Net GST Payable,${currentTotals.netGst}\n\n`;
+
+        csv += `OUTPUT GST (SALES)\n`;
+        csv += `Invoice No,Party Name,GSTIN,Taxable Value,GST Amount,Total\n`;
+        currentSales.forEach(i => {
+          const p = i.party_type === 'retailer' ? DB.retailers.find(x=>x.id===i.party_id) : DB.farmers.find(x=>x.id===i.party_id);
+          const taxable = Number(i.total) - Number(i.gst_amount);
+          csv += `${escCsv(i.invoice_no)},${escCsv(p?.name)},${escCsv(p?.gstin)},${taxable},${i.gst_amount},${i.total}\n`;
+        });
+
+        csv += `\nINPUT GST (PURCHASES)\n`;
+        csv += `Bill No,Supplier Name,GSTIN,Taxable Value,GST Amount,Total\n`;
+        currentPurchases.forEach(b => {
+          const s = DB.suppliers.find(x=>x.id===b.supplier_id);
+          const taxable = Number(b.total) - Number(b.gst_amount);
+          csv += `${escCsv(b.bill_no)},${escCsv(s?.name)},${escCsv(s?.gst)},${taxable},${b.gst_amount},${b.total}\n`;
+        });
+
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `GST_Report_${currentTotals.from}_to_${currentTotals.to}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+        closeModal();
+        toast('Excel report downloaded', 'success');
+      };
+
+      // 2. PDF LOGIC
+      root.querySelector('#exp-pdf').onclick = () => {
+        if(!window.PDFMaker) { toast('PDF module not loaded', 'error'); return; }
+        
+        // Build data for PDFMaker
+        const salesRows = currentSales.map(i => {
+          const p = i.party_type === 'retailer' ? DB.retailers.find(x=>x.id===i.party_id) : DB.farmers.find(x=>x.id===i.party_id);
+          return [i.invoice_no, p?.name || '—', p?.gstin || '—', rs(Number(i.total) - Number(i.gst_amount)), rs(i.gst_amount)];
+        });
+
+        const purchaseRows = currentPurchases.map(b => {
+          const s = DB.suppliers.find(x=>x.id===b.supplier_id);
+          return [b.bill_no || '—', s?.name || '—', s?.gst || '—', rs(Number(b.total) - Number(b.gst_amount)), rs(b.gst_amount)];
+        });
+
+        window.PDFMaker.report({
+          title: 'GST Summary Report',
+          meta: `Period: ${fmtDate(currentTotals.from)} to ${fmtDate(currentTotals.to)}`,
+          kpis: [
+            ['Output GST', rs(currentTotals.outGst)],
+            ['Input GST', rs(currentTotals.inGst)],
+            ['Net Payable', rs(currentTotals.netGst)]
+          ],
+          tables: [
+            {
+              title: 'Output GST (Sales)',
+              head: ['Invoice', 'Party', 'GSTIN', 'Taxable Val', 'GST Amt'],
+              rows: salesRows.length ? salesRows : [['No data', '', '', '', '']]
+            },
+            {
+              title: 'Input GST (Purchases)',
+              head: ['Bill No', 'Supplier', 'GSTIN', 'Taxable Val', 'GST Amt'],
+              rows: purchaseRows.length ? purchaseRows : [['No data', '', '', '', '']]
+            }
+          ],
+          filename: `GST_Report_${currentTotals.from}_to_${currentTotals.to}.pdf`
+        });
+        
+        closeModal();
+      };
+    });
+  };
+
+  $('#gst-load').onclick = load;
+  $('#gst-month').onclick = ()=>{ $('#gst-from').value = firstOfMonth; $('#gst-to').value = today; load(); };
+  $('#gst-year').onclick = ()=>{ $('#gst-from').value = new Date().getFullYear()+'-01-01'; $('#gst-to').value = today; load(); };
+
+  load();
+}
+     
 /* ============================================================
    PART 23 — SHOP HEALTH (single-page business snapshot)
    ============================================================ */
@@ -5198,6 +5456,9 @@ async function route(){
     }
     else if(hash === '#/reports'){
       renderReports(content);
+    }
+     else if(hash === '#/gst-reports'){
+      renderGstReports(content);
     }
     else if(hash === '#/shop-health'){
       renderShopHealth(content);
