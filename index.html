@@ -3153,14 +3153,21 @@ function openPurchaseBillForm(s, existing){
 
   /* Local line state — scoped safely inside this function */
   let billLines = existing
-    ? DB.supplier_invoice_items.filter(x=>x.supplier_invoice_id===existing.id).map(x=>({
-        product_id: x.product_id,
-        product_name: x.product_name,
-        unit: x.unit,
-        qty: Number(x.qty),
-        cost: Number(x.cost),
-        total: Number(x.total)
-      }))
+    ? DB.supplier_invoice_items.filter(x=>x.supplier_invoice_id===existing.id).map(x=>{
+        const p = DB.products.find(prod => prod.id === x.product_id);
+        return {
+          product_id: x.product_id,
+          product_name: x.product_name,
+          dual: p ? p.dual : false,
+          base_unit: p ? p.base_unit : x.unit,
+          pack_unit: p ? p.pack_unit : null,
+          pack_size: p ? p.pack_size : 1,
+          unit: x.unit,
+          qty: Number(x.qty),
+          cost: Number(x.cost),
+          total: Number(x.total)
+        };
+      })
     : [];
 
   openModal(`
@@ -3187,8 +3194,33 @@ function openPurchaseBillForm(s, existing){
     </form>
   `, root => {
 
+    function addProductToBill(p) {
+      let unit = p.dual ? p.pack_unit : p.unit;
+      let cost = Number(p.cost) || 0;
+      let packSize = Number(p.pack_size) || 1;
+
+      // If dual, default to pack unit, so cost is cost-per-base * pack_size
+      if (p.dual && unit === p.pack_unit) {
+        cost = cost * packSize;
+      }
+
+      billLines.push({
+        product_id: p.id,
+        product_name: p.name,
+        dual: p.dual,
+        base_unit: p.base_unit,
+        pack_unit: p.pack_unit,
+        pack_size: packSize,
+        unit: unit,
+        qty: 1,
+        cost: cost,
+        total: cost
+      });
+      renderBillLines();
+    }
+
     /* ---- Inner render helper (closure over billLines) ---- */
-        function renderBillLines(){
+    function renderBillLines(){
       const box = root.querySelector('#bf-lines');
       if(!billLines.length){
         box.innerHTML = '<p style="color:var(--text-3);font-size:13px;text-align:center;padding:16px 0">No items added. Products will be added to stock when you save.</p>';
@@ -3197,14 +3229,23 @@ function openPurchaseBillForm(s, existing){
       }
       box.innerHTML = `<div class="tbl-wrap"><table>
         <thead><tr><th>Product</th><th>Qty</th><th>Unit</th><th style="text-align:right">Cost</th><th style="text-align:right">Total</th><th></th></tr></thead>
-        <tbody>${billLines.map((l,i)=>`<tr>
-          <td><strong>${esc(l.product_name)}</strong></td>
-          <td><input class="input" type="number" step="any" min="0.01" data-i="${i}" data-f="qty" value="${l.qty}" style="width:80px;padding:6px 8px"></td>
-          <td style="color:var(--text-2);font-size:12px">${esc(l.unit||'—')}</td>
-          <td><input class="input" type="number" step="any" min="0" data-i="${i}" data-f="cost" value="${l.cost}" style="width:100px;padding:6px 8px"></td>
-          <td style="text-align:right;font-weight:600" data-bill-total="${i}">${rs(l.total)}</td>
-          <td><button type="button" class="btn btn-ghost btn-sm" data-del="${i}" style="color:var(--red)">✕</button></td>
-        </tr>`).join('')}</tbody>
+        <tbody>${billLines.map((l,i)=>{
+          const unitCell = l.dual
+            ? `<select class="input" data-i="${i}" data-f="unit" style="padding:6px 8px">
+                <option value="${l.pack_unit}" ${l.unit===l.pack_unit?'selected':''}>${l.pack_size} ${l.base_unit} (${l.pack_unit})</option>
+                <option value="${l.base_unit}" ${l.unit===l.base_unit?'selected':''}>${l.base_unit}</option>
+              </select>`
+            : `<span style="color:var(--text-2);font-size:12px">${esc(l.unit||'—')}</span>`;
+
+          return `<tr>
+            <td><strong>${esc(l.product_name)}</strong></td>
+            <td><input class="input" type="number" step="any" min="0.01" data-i="${i}" data-f="qty" value="${l.qty}" style="width:80px;padding:6px 8px"></td>
+            <td>${unitCell}</td>
+            <td><input class="input" type="number" step="any" min="0" data-i="${i}" data-f="cost" value="${l.cost}" style="width:100px;padding:6px 8px"></td>
+            <td style="text-align:right;font-weight:600" data-bill-total="${i}">${rs(l.total)}</td>
+            <td><button type="button" class="btn btn-ghost btn-sm" data-del="${i}" style="color:var(--red)">✕</button></td>
+          </tr>`;
+        }).join('')}</tbody>
       </table></div>`;
 
       box.querySelectorAll('input[data-i]').forEach(inp=>{
@@ -3221,12 +3262,35 @@ function openPurchaseBillForm(s, existing){
           updateBillSummary();
         };
       });
+
+      // Handle Unit Switching
+      box.querySelectorAll('select[data-i]').forEach(sel=>{
+        sel.onchange = e => {
+          const i = +e.target.dataset.i;
+          const newUnit = e.target.value;
+          const line = billLines[i];
+
+          // Convert cost when switching units
+          if (newUnit === line.pack_unit && line.unit === line.base_unit) {
+            line.cost = line.cost * line.pack_size;
+          } else if (newUnit === line.base_unit && line.unit === line.pack_unit) {
+            line.cost = line.cost / line.pack_size;
+          }
+
+          line.unit = newUnit;
+          // Fix floating point issues (e.g., 0.333333333)
+          line.cost = Math.round(line.cost * 10000) / 10000; 
+          line.total = line.qty * line.cost;
+          renderBillLines(); // Re-render to show updated cost in input
+        };
+      });
       
       box.querySelectorAll('[data-del]').forEach(btn=>{
         btn.onclick = ()=>{ billLines.splice(+btn.dataset.del, 1); renderBillLines(); };
       });
       updateBillSummary();
     }
+
     function updateBillSummary(){
       const sub = billLines.reduce((sum,l)=>sum+(Number(l.total)||0), 0);
       const disc = Number(root.querySelector('#bf-disc').value)||0;
@@ -3241,35 +3305,19 @@ function openPurchaseBillForm(s, existing){
 
     /* ---- Mount product search-select ---- */
     const prodSS = root.querySelector('#bf-prod-ss');
-    /* Only show products belonging to this company, plus any unassigned ones */
     const companyProducts = DB.products.filter(p => !p.supplier_id || p.supplier_id === s.id);
+    
     mountSearchSelect(prodSS, {
       items: companyProducts.map(productToOption),
       allowAdd: true,
       onAdd: () => openQuickProductForm(p => {
-        billLines.push({
-          product_id: p.id,
-          product_name: p.name,
-          unit: p.dual ? p.base_unit : p.unit,
-          qty: 1,
-          cost: Number(p.cost)||0,
-          total: Number(p.cost)||0
-        });
-        renderBillLines();
+        addProductToBill(p);
       }, s.id),
       onSelect: opt => {
         if(!opt) return;
         const p = DB.products.find(x=>x.id===opt.id);
         if(!p) return;
-        billLines.push({
-          product_id: p.id,
-          product_name: p.name,
-          unit: p.dual ? p.base_unit : p.unit,
-          qty: 1,
-          cost: Number(p.cost)||0,
-          total: Number(p.cost)||0
-        });
-        renderBillLines();
+        addProductToBill(p);
         setTimeout(()=>prodSS.reset(), 50);
       }
     });
@@ -3312,10 +3360,15 @@ function openPurchaseBillForm(s, existing){
         const upd = await sb.from('supplier_invoices').update(data).eq('id', existing.id).select().single();
         if(upd.error){ toast(upd.error.message,'error'); btn.disabled = false; btn.textContent = 'Update'; return; }
 
-        /* 2) Reverse old stock safely */
+        /* 2) Reverse old stock safely (Calculating base units) */
         const oldItems = DB.supplier_invoice_items.filter(x=>x.supplier_invoice_id === existing.id);
         for(const oi of oldItems){
-          await adjustStock(oi.product_id, -Number(oi.qty));
+          const p = DB.products.find(prod => prod.id === oi.product_id);
+          let baseQty = Number(oi.qty);
+          if (p && p.dual && oi.unit === p.pack_unit) {
+            baseQty = baseQty * Number(p.pack_size);
+          }
+          await adjustStock(oi.product_id, -baseQty);
         }
 
         /* 3) Delete old items, insert new */
@@ -3330,9 +3383,10 @@ function openPurchaseBillForm(s, existing){
           total: l.total
         })));
 
-        /* 4) Apply new stock safely */
+        /* 4) Apply new stock safely (Calculating base units) */
         for(const l of billLines){
-          await adjustStock(l.product_id, Number(l.qty));
+          let baseQty = l.dual && l.unit === l.pack_unit ? (Number(l.qty) * Number(l.pack_size)) : Number(l.qty);
+          await adjustStock(l.product_id, baseQty);
         }
       } else {
         /* 1) Insert bill header */
@@ -3351,9 +3405,10 @@ function openPurchaseBillForm(s, existing){
           total: l.total
         })));
 
-        /* 3) Add stock safely */
+        /* 3) Add stock safely (Calculating base units) */
         for(const l of billLines){
-          await adjustStock(l.product_id, Number(l.qty));
+          let baseQty = l.dual && l.unit === l.pack_unit ? (Number(l.qty) * Number(l.pack_size)) : Number(l.qty);
+          await adjustStock(l.product_id, baseQty);
         }
       }
 
