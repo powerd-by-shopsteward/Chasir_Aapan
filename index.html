@@ -4,33 +4,20 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>AgriDist — Distributor Manager</title>
-  
-  <!-- Favicon -->
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌾</text></svg>">
-  
-  <!-- Stylesheets -->
   <link rel="stylesheet" href="style.css">
-
-  <!-- CDN Libraries -->
+  
+  <!-- CDNs -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.1/dist/jspdf.plugin.autotable.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
 </head>
 <body>
-  <!-- Error Console (for debugging) -->
-  <div id="error-box" style="position:fixed;top:0;left:0;right:0;background:#dc2626;color:#fff;padding:10px;font-size:11px;font-family:monospace;z-index:99999;display:none;white-space:pre-wrap;max-height:50vh;overflow:auto"></div>
-  
-  <!-- Main App Container (Rendered by Router/UI) -->
+  <div id="error-box" style="position:fixed;top:0;left:0;right:0;background:#dc2626;color:#fff;padding:10px;font-family:monospace;z-index:99999;display:none"></div>
   <div id="app"></div>
-  
-  <!-- Overlay Containers -->
   <div id="modal-root"></div>
   <div id="toast-root"></div>
   <div id="calc-root"></div>
 
-  <!-- Main ES Module Entry Point -->
   <script type="module" src="app.js"></script>
 </body>
 </html>
