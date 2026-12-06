@@ -1915,6 +1915,7 @@ function renderNewInvoice(content, partyType, preselectPartyId){
   const partyLabel = isRetailer ? 'Retailer' : 'Farmer';
 
   let lines = [];
+  let isGstEnabled = false;
 
   content.innerHTML = `
     <a href="#/${isRetailer?'retailers':'farmers'}" style="color:var(--text-2);font-size:13px">← Back</a>
@@ -1923,23 +1924,26 @@ function renderNewInvoice(content, partyType, preselectPartyId){
     </div>
     <div class="card" style="display:flex;flex-direction:column;gap:16px">
       ${dateTimeFieldHTML(null,'','Invoice Date')}
-      <div>
-        <label class="label">${partyLabel} *</label>
-        ${searchSelectHTML('ni-party-ss','Type name or phone...')}
+      
+      <div class="grid-2">
+        <div>
+          <label class="label">${partyLabel} *</label>
+          ${searchSelectHTML('ni-party-ss','Type name or phone...')}
+        </div>
+        <div style="display:flex; align-items:flex-end; padding-bottom:8px;">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;font-size:13px;color:var(--blue-700);">
+            <input type="checkbox" id="ni-gst-toggle" style="width:16px;height:16px;">
+            Apply GST to this Invoice?
+          </label>
+        </div>
       </div>
+
       <div>
         <label class="label">Add Item</label>
         ${searchSelectHTML('ni-prod-ss','Type product name...')}
       </div>
+      
       <div id="ni-lines"></div>
-
-      ${SETTINGS.gst_enabled ? `
-        <div style="padding:12px;background:var(--blue-50);border-radius:10px;border:1px solid var(--blue-100)">
-          <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer">
-            <input type="checkbox" id="ni-gst" checked>
-            Apply GST @ ${SETTINGS.gst_rate}% (${esc(SETTINGS.gst_number||'no GSTIN set')})
-          </label>
-        </div>`:''}
 
       <div class="grid-3">
         <div><label class="label">Discount (₹)</label><input class="input" type="number" step="any" id="ni-disc" value="0"></div>
@@ -1956,6 +1960,12 @@ function renderNewInvoice(content, partyType, preselectPartyId){
       </div>
     </div>
   `;
+
+  const gstToggle = $('#ni-gst-toggle');
+  gstToggle.onchange = () => {
+    isGstEnabled = gstToggle.checked;
+    renderLines();
+  };
 
   const partySS = $('#ni-party-ss');
   mountSearchSelect(partySS, {
@@ -1979,33 +1989,23 @@ function renderNewInvoice(content, partyType, preselectPartyId){
 
   function addLine(p){
     const basePrice = Number(p.selling_price) || 0;
-
     if(p.dual){
       const primaryUnit = p.primary_unit === 'pack_unit' ? p.pack_unit : p.base_unit;
       const packSize = Number(p.pack_size) || 1;
-      
       let price = basePrice;
-      if (primaryUnit === p.pack_unit) {
-        price = basePrice * packSize;
-      }
+      if (primaryUnit === p.pack_unit) price = basePrice * packSize;
 
       lines.push({
         product_id:p.id, product_name:p.name, dual:true,
-        base_unit:p.base_unit, pack_unit:p.pack_unit,
-        pack_size:packSize,
-        base_price: basePrice, // Store the base price for conversions
-        unit:primaryUnit, 
-        qty:1, 
-        price: price, 
-        total: price
+        base_unit:p.base_unit, pack_unit:p.pack_unit, pack_size:packSize,
+        base_price: basePrice, unit:primaryUnit, qty:1, price: price, total: price,
+        gst_rate: 0, gst_amount: 0
       });
     } else {
       lines.push({
         product_id:p.id, product_name:p.name, dual:false,
-        base_price: basePrice,
-        unit:p.unit, qty:1, 
-        price: basePrice, 
-        total: basePrice
+        base_price: basePrice, unit:p.unit, qty:1, price: basePrice, total: basePrice,
+        gst_rate: 0, gst_amount: 0
       });
     }
     renderLines();
@@ -2014,10 +2014,14 @@ function renderNewInvoice(content, partyType, preselectPartyId){
   function renderLines(){
     const box = $('#ni-lines');
     if(!lines.length){
-      box.innerHTML = '<p style="color:var(--text-3);font-size:13px;text-align:center;padding:20px 0">No items added yet. Search and add products above.</p>';
+      box.innerHTML = '<p style="color:var(--text-3);font-size:13px;text-align:center;padding:20px 0">No items added yet.</p>';
     } else {
       box.innerHTML = `<div class="tbl-wrap"><table>
-        <thead><tr><th style="width:35%">Item</th><th>Qty</th><th>Unit</th><th>Price ₹</th><th style="text-align:right">Total</th><th></th></tr></thead>
+        <thead><tr>
+          <th style="width:30%">Item</th><th>Qty</th><th>Unit</th><th style="text-align:right">Price ₹</th>
+          ${isGstEnabled ? '<th style="text-align:center;width:70px;">GST %</th><th style="text-align:right">GST ₹</th>' : ''}
+          <th style="text-align:right">Total</th><th></th>
+        </tr></thead>
         <tbody>${lines.map((l,i)=>{
           const unitCell = l.dual
             ? `<select class="input" data-i="${i}" data-f="unit" style="padding:6px 8px">
@@ -2027,9 +2031,15 @@ function renderNewInvoice(content, partyType, preselectPartyId){
             : `<span style="font-size:12px;color:var(--text-2)">${esc(l.unit||'—')}</span>`;
           return `<tr>
             <td><strong>${esc(l.product_name)}</strong></td>
-            <td><input class="input" type="number" step="any" min="0.01" data-i="${i}" data-f="qty" value="${l.qty}" style="width:80px;padding:6px 8px"></td>
+            <td><input class="input" type="number" step="any" min="0.01" data-i="${i}" data-f="qty" value="${l.qty}" style="width:70px;padding:6px 8px"></td>
             <td>${unitCell}</td>
-            <td><input class="input" type="number" step="any" min="0.01" data-i="${i}" data-f="price" value="${l.price}" placeholder="0.00" style="width:100px;padding:6px 8px"></td>
+            <td><input class="input" type="number" step="any" min="0.01" data-i="${i}" data-f="price" value="${l.price}" style="width:90px;padding:6px 8px"></td>
+            
+            ${isGstEnabled ? `
+              <td><input class="input" type="number" step="any" min="0" data-i="${i}" data-f="gst_rate" value="${l.gst_rate}" style="width:60px;padding:6px 8px;text-align:center;" placeholder="0"></td>
+              <td style="text-align:right;color:var(--text-2)" data-line-gst="${i}">${rs(l.gst_amount)}</td>
+            ` : ''}
+            
             <td style="text-align:right;font-weight:600" data-line-total="${i}">${rs(l.total)}</td>
             <td><button class="btn btn-ghost btn-sm" data-del="${i}" style="color:var(--red)">✕</button></td>
           </tr>`;
@@ -2042,39 +2052,35 @@ function renderNewInvoice(content, partyType, preselectPartyId){
         const val = Number(e.target.value)||0;
         lines[i][f] = val;
         
-        // FIX: If user manually changes the price, update the base_price so unit switching works correctly
         if (f === 'price' && lines[i].dual) {
-          if (lines[i].unit === lines[i].pack_unit) {
-            lines[i].base_price = val / lines[i].pack_size;
-          } else {
-            lines[i].base_price = val;
-          }
+          if (lines[i].unit === lines[i].pack_unit) lines[i].base_price = val / lines[i].pack_size;
+          else lines[i].base_price = val;
         }
         
         lines[i].total = lines[i].qty * lines[i].price;
+        lines[i].gst_amount = lines[i].total * (lines[i].gst_rate / 100);
         
         const totalCell = box.querySelector(`[data-line-total="${i}"]`);
         if(totalCell) totalCell.textContent = rs(lines[i].total);
         
+        const gstCell = box.querySelector(`[data-line-gst="${i}"]`);
+        if(gstCell) gstCell.textContent = rs(lines[i].gst_amount);
+        
         updateSummary();
       });
       
-      // Auto-switch price when changing units
       $$('select[data-i]',box).forEach(sel=>sel.onchange = e => {
         const i = +e.target.dataset.i;
         const newUnit = e.target.value;
         const line = lines[i];
 
-        if (newUnit === line.pack_unit) {
-          line.price = line.base_price * line.pack_size;
-        } else {
-          line.price = line.base_price;
-        }
+        if (newUnit === line.pack_unit) line.price = line.base_price * line.pack_size;
+        else line.price = line.base_price;
         
-        // Round to 2 decimal places to prevent floating point errors like 1.500000001
         line.price = Math.round(line.price * 100) / 100;
         line.unit = newUnit;
         line.total = line.qty * line.price;
+        line.gst_amount = line.total * (line.gst_rate / 100);
         renderLines();
       });
       
@@ -2086,17 +2092,17 @@ function renderNewInvoice(content, partyType, preselectPartyId){
   function updateSummary(){
     const sub = lines.reduce((s,l)=>s + (Number(l.total)||0), 0);
     const disc = Number($('#ni-disc').value)||0;
-    const gstOn = SETTINGS.gst_enabled && $('#ni-gst') && $('#ni-gst').checked;
-    const gstRate = gstOn ? (Number(SETTINGS.gst_rate)||0) : 0;
+    const totalGst = isGstEnabled ? lines.reduce((s,l)=>s + (Number(l.gst_amount)||0), 0) : 0;
+    
     const afterDisc = Math.max(0, sub - disc);
-    const gstAmt = gstOn ? (afterDisc * gstRate / 100) : 0;
-    const total = afterDisc + gstAmt;
+    const total = afterDisc + totalGst;
     const paid = Number($('#ni-paid').value)||0;
     const due = Math.max(0, total - paid);
+    
     $('#ni-summary').innerHTML = `
       <div>Subtotal: <b>${rs(sub)}</b></div>
       ${disc>0?`<div>Discount: <b style="color:var(--red)">− ${rs(disc)}</b></div>`:''}
-      ${gstOn?`<div>GST (${gstRate}%): <b>${rs(gstAmt)}</b></div>`:''}
+      ${isGstEnabled ? `<div>Total GST: <b style="color:var(--blue-600)">${rs(totalGst)}</b></div>` : ''}
       <div>Total: <b style="color:var(--blue-700);font-size:15px">${rs(total)}</b></div>
       <div>Paid: <b style="color:var(--green)">${rs(paid)}</b></div>
       <div>Due: <b style="color:${due>0?'var(--red)':'var(--green)'}">${rs(due)}</b></div>
@@ -2105,42 +2111,28 @@ function renderNewInvoice(content, partyType, preselectPartyId){
 
   $('#ni-disc').oninput = updateSummary;
   $('#ni-paid').oninput = updateSummary;
-  if($('#ni-gst')) $('#ni-gst').onchange = updateSummary;
   renderLines();
 
   async function saveInvoice(){
     if(!lines.length){ toast('Add at least one item','error'); return null; }
-
     for(const l of lines){
-      if(!(Number(l.qty) > 0)){ toast('Qty must be greater than 0 for ' + l.product_name,'error'); return null; }
+      if(!(Number(l.qty) > 0)){ toast('Qty must be > 0 for ' + l.product_name,'error'); return null; }
       if(!(Number(l.price) > 0)){ toast('Enter selling price for ' + l.product_name,'error'); return null; }
     }
-
     const partyId = partySS.getValue();
     if(!partyId){ toast('Please select a ' + partyLabel.toLowerCase(),'error'); return null; }
-
     const dEl = document.querySelector('#content input[name="tx_date"]');
-    const tEl = document.querySelector('#content input[name="tx_time"]');
     const dv = dEl ? dEl.value : '';
-    const tv = (tEl && tEl.value ? tEl.value : '').trim();
     if(!dv){ toast('Pick a date','error'); return null; }
-    if(isFuture(dv)){ toast('Future dates not allowed','error'); return null; }
-
-    const sc = checkStock(lines);
-    if(!sc.ok){
-      toast('Not enough stock: ' + sc.productName + ' — need ' + fmtNum(sc.need) + ' ' + sc.unit + ', have ' + fmtNum(sc.available), 'error');
-      return null;
-    }
 
     const disc = Number($('#ni-disc').value)||0;
     const paid = Number($('#ni-paid').value)||0;
     const notes = $('#ni-notes').value;
     const sub = lines.reduce((s,l)=>s+(Number(l.total)||0), 0);
-    const gstOn = SETTINGS.gst_enabled && $('#ni-gst') && $('#ni-gst').checked;
-    const gstRate = gstOn ? (Number(SETTINGS.gst_rate)||0) : 0;
+    const totalGst = isGstEnabled ? lines.reduce((s,l)=>s+(Number(l.gst_amount)||0), 0) : 0;
+    
     const afterDisc = Math.max(0, sub - disc);
-    const gstAmt = gstOn ? (afterDisc * gstRate / 100) : 0;
-    const total = afterDisc + gstAmt;
+    const total = afterDisc + totalGst;
     const due = Math.max(0, total - paid);
 
     const invData = {
@@ -2151,10 +2143,9 @@ function renderNewInvoice(content, partyType, preselectPartyId){
       discount: disc,
       total, paid, due, notes,
       invoice_date: dv,
-      tx_time: tv,
-      gst_enabled: gstOn,
-      gst_rate: gstRate,
-      gst_amount: gstAmt
+      tx_time: document.querySelector('#content input[name="tx_time"]').value,
+      gst_enabled: isGstEnabled,
+      gst_amount: totalGst
     };
     const { data: inv, error: invErr } = await sb.from('invoices').insert(invData).select().single();
     if(invErr){ toast(invErr.message,'error'); return null; }
@@ -2170,15 +2161,16 @@ function renderNewInvoice(content, partyType, preselectPartyId){
       unit: l.unit||null,
       qty: l.qty,
       price: l.price,
-      total: l.total
+      total: l.total,
+      gst_rate: isGstEnabled ? l.gst_rate : 0,
+      gst_amount: isGstEnabled ? l.gst_amount : 0
     }));
     const { error: itErr } = await sb.from('invoice_items').insert(itemRows);
     if(itErr){ toast('Items save failed: ' + itErr.message,'error'); return null; }
 
     for(const l of lines){
       const ded = lineDeductBaseQty(l);
-      const ok = await adjustStock(l.product_id, -ded);
-      if(!ok) console.warn('Stock deduct failed for', l.product_name);
+      await adjustStock(l.product_id, -ded);
     }
 
     await syncDB();
@@ -3320,9 +3312,11 @@ function renderPurchases(content){
 
 /* ---------- Purchase Bill Form (self-contained — all helpers inside) ---------- */
 function openPurchaseBillForm(s, existing){
-  const b = existing || { bill_no:'', bill_date:todayStr(), tx_time:'', discount:0, paid:0, notes:'' };
+  const b = existing || { 
+    bill_no:'', bill_date:todayStr(), tx_time:'', discount:0, paid:0, notes:'',
+    gst_enabled: false, gst_amount: 0
+  };
 
-  /* Local line state — scoped safely inside this function */
   let billLines = existing
     ? DB.supplier_invoice_items.filter(x=>x.supplier_invoice_id===existing.id).map(x=>{
         const p = DB.products.find(prod => prod.id === x.product_id);
@@ -3336,28 +3330,45 @@ function openPurchaseBillForm(s, existing){
           unit: x.unit,
           qty: Number(x.qty),
           cost: Number(x.cost),
-          total: Number(x.total)
+          total: Number(x.total),
+          gst_rate: Number(x.gst_rate) || 0,
+          gst_amount: Number(x.gst_amount) || 0
         };
       })
     : [];
+
+  let isGstEnabled = b.gst_enabled;
 
   openModal(`
     <h2 style="font-size:16px;font-weight:600;margin-bottom:6px">${existing?'Edit':'New'} Purchase Bill</h2>
     <div style="font-size:12px;color:var(--text-2);margin-bottom:14px">From: <b>${esc(s.name)}</b></div>
     <form id="bf" style="display:flex;flex-direction:column;gap:12px">
-      <div><label class="label">Bill No</label><input class="input" name="bill_no" value="${esc(b.bill_no||'')}" placeholder="Company bill number"></div>
+      <div class="grid-2">
+        <div><label class="label">Bill No</label><input class="input" name="bill_no" value="${esc(b.bill_no||'')}" placeholder="Company bill number"></div>
+        <div style="display:flex; align-items:flex-end; padding-bottom:8px;">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;font-size:13px;color:var(--blue-700);">
+            <input type="checkbox" id="bf-gst-toggle" ${isGstEnabled?'checked':''} style="width:16px;height:16px;">
+            Is this a GST Bill?
+          </label>
+        </div>
+      </div>
+      
       ${dateTimeFieldHTML(b.bill_date, b.tx_time, 'Bill Date')}
+      
       <div>
         <label class="label">Add item to stock</label>
         ${searchSelectHTML('bf-prod-ss','Search product...')}
       </div>
       <div id="bf-lines"></div>
+
       <div class="grid-2">
         <div><label class="label">Discount (₹)</label><input class="input" type="number" step="any" min="0" id="bf-disc" name="discount" value="${b.discount||0}"></div>
         <div><label class="label">Paid now (₹)</label><input class="input" type="number" step="any" min="0" name="paid" value="${b.paid||0}"></div>
       </div>
+
       <div><label class="label">Notes</label><input class="input" name="notes" value="${esc(b.notes||'')}"></div>
       <div id="bf-summary" style="background:#f8fafc;padding:12px;border-radius:10px;border:1px solid var(--border);font-size:13px"></div>
+      
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px">
         <button type="button" class="btn btn-ghost" onclick="closeModal()">Cancel</button>
         <button class="btn btn-primary" id="bf-save">${existing?'Update':'Save'}</button>
@@ -3365,41 +3376,44 @@ function openPurchaseBillForm(s, existing){
     </form>
   `, root => {
 
+    const toggle = root.querySelector('#bf-gst-toggle');
+    toggle.onchange = () => {
+      isGstEnabled = toggle.checked;
+      renderBillLines();
+    };
+
     function addProductToBill(p) {
       let unit = p.dual ? p.pack_unit : p.unit;
       let cost = Number(p.cost) || 0;
       let packSize = Number(p.pack_size) || 1;
 
-      // If dual, default to pack unit, so cost is cost-per-base * pack_size
       if (p.dual && unit === p.pack_unit) {
         cost = cost * packSize;
       }
 
       billLines.push({
-        product_id: p.id,
-        product_name: p.name,
-        dual: p.dual,
-        base_unit: p.base_unit,
-        pack_unit: p.pack_unit,
-        pack_size: packSize,
-        unit: unit,
-        qty: 1,
-        cost: cost,
-        total: cost
+        product_id: p.id, product_name: p.name, dual: p.dual,
+        base_unit: p.base_unit, pack_unit: p.pack_unit, pack_size: packSize,
+        unit: unit, qty: 1, cost: cost, total: cost,
+        gst_rate: 0, gst_amount: 0
       });
       renderBillLines();
     }
 
-    /* ---- Inner render helper (closure over billLines) ---- */
     function renderBillLines(){
       const box = root.querySelector('#bf-lines');
       if(!billLines.length){
-        box.innerHTML = '<p style="color:var(--text-3);font-size:13px;text-align:center;padding:16px 0">No items added. Products will be added to stock when you save.</p>';
+        box.innerHTML = '<p style="color:var(--text-3);font-size:13px;text-align:center;padding:16px 0">No items added.</p>';
         updateBillSummary();
         return;
       }
+      
       box.innerHTML = `<div class="tbl-wrap"><table>
-        <thead><tr><th>Product</th><th>Qty</th><th>Unit</th><th style="text-align:right">Cost</th><th style="text-align:right">Total</th><th></th></tr></thead>
+        <thead><tr>
+          <th>Product</th><th>Qty</th><th>Unit</th><th style="text-align:right">Cost</th>
+          ${isGstEnabled ? '<th style="text-align:center;width:80px;">GST %</th><th style="text-align:right">GST ₹</th>' : ''}
+          <th style="text-align:right">Total</th><th></th>
+        </tr></thead>
         <tbody>${billLines.map((l,i)=>{
           const unitCell = l.dual
             ? `<select class="input" data-i="${i}" data-f="unit" style="padding:6px 8px">
@@ -3410,9 +3424,15 @@ function openPurchaseBillForm(s, existing){
 
           return `<tr>
             <td><strong>${esc(l.product_name)}</strong></td>
-            <td><input class="input" type="number" step="any" min="0.01" data-i="${i}" data-f="qty" value="${l.qty}" style="width:80px;padding:6px 8px"></td>
+            <td><input class="input" type="number" step="any" min="0.01" data-i="${i}" data-f="qty" value="${l.qty}" style="width:70px;padding:6px 8px"></td>
             <td>${unitCell}</td>
-            <td><input class="input" type="number" step="any" min="0" data-i="${i}" data-f="cost" value="${l.cost}" style="width:100px;padding:6px 8px"></td>
+            <td><input class="input" type="number" step="any" min="0" data-i="${i}" data-f="cost" value="${l.cost}" style="width:90px;padding:6px 8px"></td>
+            
+            ${isGstEnabled ? `
+              <td><input class="input" type="number" step="any" min="0" data-i="${i}" data-f="gst_rate" value="${l.gst_rate}" style="width:70px;padding:6px 8px; text-align:center;" placeholder="0"></td>
+              <td style="text-align:right; color:var(--text-2);" data-bill-gst="${i}">${rs(l.gst_amount)}</td>
+            ` : ''}
+            
             <td style="text-align:right;font-weight:600" data-bill-total="${i}">${rs(l.total)}</td>
             <td><button type="button" class="btn btn-ghost btn-sm" data-del="${i}" style="color:var(--red)">✕</button></td>
           </tr>`;
@@ -3424,35 +3444,33 @@ function openPurchaseBillForm(s, existing){
           const i = +e.target.dataset.i;
           const f = e.target.dataset.f;
           billLines[i][f] = Number(e.target.value)||0;
-          billLines[i].total = billLines[i].qty * billLines[i].cost;
           
-          // Only update the total cell, don't re-render the whole table
+          billLines[i].total = billLines[i].qty * billLines[i].cost;
+          billLines[i].gst_amount = billLines[i].total * (billLines[i].gst_rate / 100);
+          
           const totalCell = box.querySelector(`[data-bill-total="${i}"]`);
           if(totalCell) totalCell.textContent = rs(billLines[i].total);
+          
+          const gstCell = box.querySelector(`[data-bill-gst="${i}"]`);
+          if(gstCell) gstCell.textContent = rs(billLines[i].gst_amount);
           
           updateBillSummary();
         };
       });
 
-      // Handle Unit Switching
       box.querySelectorAll('select[data-i]').forEach(sel=>{
         sel.onchange = e => {
           const i = +e.target.dataset.i;
           const newUnit = e.target.value;
           const line = billLines[i];
-
-          // Convert cost when switching units
-          if (newUnit === line.pack_unit && line.unit === line.base_unit) {
-            line.cost = line.cost * line.pack_size;
-          } else if (newUnit === line.base_unit && line.unit === line.pack_unit) {
-            line.cost = line.cost / line.pack_size;
-          }
-
+          if (newUnit === line.pack_unit && line.unit === line.base_unit) line.cost = line.cost * line.pack_size;
+          else if (newUnit === line.base_unit && line.unit === line.pack_unit) line.cost = line.cost / line.pack_size;
+          
           line.unit = newUnit;
-          // Fix floating point issues (e.g., 0.333333333)
           line.cost = Math.round(line.cost * 10000) / 10000; 
           line.total = line.qty * line.cost;
-          renderBillLines(); // Re-render to show updated cost in input
+          line.gst_amount = line.total * (line.gst_rate / 100);
+          renderBillLines(); 
         };
       });
       
@@ -3465,25 +3483,25 @@ function openPurchaseBillForm(s, existing){
     function updateBillSummary(){
       const sub = billLines.reduce((sum,l)=>sum+(Number(l.total)||0), 0);
       const disc = Number(root.querySelector('#bf-disc').value)||0;
-      const total = Math.max(0, sub - disc);
+      const totalGst = isGstEnabled ? billLines.reduce((sum,l)=>sum+(Number(l.gst_amount)||0), 0) : 0;
+      const total = Math.max(0, sub - disc) + totalGst;
+      
       const box = root.querySelector('#bf-summary');
       if(box) box.innerHTML = `
         <div style="display:flex;justify-content:space-between"><span>Subtotal</span><b>${rs(sub)}</b></div>
         <div style="display:flex;justify-content:space-between"><span>Discount</span><b>− ${rs(disc)}</b></div>
+        ${isGstEnabled ? `<div style="display:flex;justify-content:space-between;color:var(--blue-600)"><span>Total GST</span><b>${rs(totalGst)}</b></div>` : ''}
         <div style="display:flex;justify-content:space-between;font-size:15px;padding-top:6px;border-top:1px solid var(--border)"><b>Total</b><b>${rs(total)}</b></div>
       `;
     }
 
-    /* ---- Mount product search-select ---- */
     const prodSS = root.querySelector('#bf-prod-ss');
     const companyProducts = DB.products.filter(p => !p.supplier_id || p.supplier_id === s.id);
     
     mountSearchSelect(prodSS, {
       items: companyProducts.map(productToOption),
       allowAdd: true,
-      onAdd: () => openQuickProductForm(p => {
-        addProductToBill(p);
-      }, s.id),
+      onAdd: () => openQuickProductForm(p => { addProductToBill(p); }, s.id),
       onSelect: opt => {
         if(!opt) return;
         const p = DB.products.find(x=>x.id===opt.id);
@@ -3496,20 +3514,16 @@ function openPurchaseBillForm(s, existing){
     renderBillLines();
     root.querySelector('#bf-disc').oninput = updateBillSummary;
 
-    /* ---- Submit ---- */
     root.querySelector('#bf').onsubmit = async e => {
       e.preventDefault();
       const dt = readDateTime(e.target); if(!dt) return;
       if(!billLines.length){ toast('Add at least one item','error'); return; }
-      for(const l of billLines){
-        if(!(Number(l.qty) > 0)){ toast('Qty must be > 0 for ' + l.product_name,'error'); return; }
-        if(Number(l.cost) < 0){ toast('Cost cannot be negative for ' + l.product_name,'error'); return; }
-      }
-
+      
       const fd = new FormData(e.target);
       const sub = billLines.reduce((s,l)=>s+(Number(l.total)||0), 0);
       const disc = Number(fd.get('discount'))||0;
-      const total = Math.max(0, sub - disc);
+      const totalGst = isGstEnabled ? billLines.reduce((s,l)=>s+(Number(l.gst_amount)||0), 0) : 0;
+      const total = Math.max(0, sub - disc) + totalGst;
       const paid = Number(fd.get('paid'))||0;
 
       const data = {
@@ -3520,78 +3534,70 @@ function openPurchaseBillForm(s, existing){
         subtotal: sub,
         discount: disc,
         total, paid,
-        notes: fd.get('notes')||''
+        notes: fd.get('notes')||'',
+        gst_enabled: isGstEnabled,
+        gst_amount: totalGst
       };
 
       const btn = root.querySelector('#bf-save');
       btn.disabled = true; btn.textContent = 'Saving...';
 
+      const itemsToInsert = billLines.map(l => ({
+        product_id: l.product_id,
+        product_name: l.product_name,
+        unit: l.unit,
+        qty: l.qty,
+        cost: l.cost,
+        total: l.total,
+        gst_rate: isGstEnabled ? l.gst_rate : 0,
+        gst_amount: isGstEnabled ? l.gst_amount : 0
+      }));
+
       if(existing){
-        /* 1) Update bill header */
         const upd = await sb.from('supplier_invoices').update(data).eq('id', existing.id).select().single();
         if(upd.error){ toast(upd.error.message,'error'); btn.disabled = false; btn.textContent = 'Update'; return; }
 
-        /* 2) Reverse old stock safely (Calculating base units) */
         const oldItems = DB.supplier_invoice_items.filter(x=>x.supplier_invoice_id === existing.id);
         for(const oi of oldItems){
           const p = DB.products.find(prod => prod.id === oi.product_id);
           let baseQty = Number(oi.qty);
-          if (p && p.dual && oi.unit === p.pack_unit) {
-            baseQty = baseQty * Number(p.pack_size);
-          }
+          if (p && p.dual && oi.unit === p.pack_unit) baseQty = baseQty * Number(p.pack_size);
           await adjustStock(oi.product_id, -baseQty);
         }
 
-        /* 3) Delete old items, insert new */
         await sb.from('supplier_invoice_items').delete().eq('supplier_invoice_id', existing.id);
-        await sb.from('supplier_invoice_items').insert(billLines.map(l=>({
-          supplier_invoice_id: existing.id,
-          product_id: l.product_id,
-          product_name: l.product_name,
-          unit: l.unit,
-          qty: l.qty,
-          cost: l.cost,
-          total: l.total
-        })));
+        
+        const { error: insErr } = await sb.from('supplier_invoice_items').insert(itemsToInsert.map(i => ({...i, supplier_invoice_id: existing.id})));
+        if(insErr){ toast(insErr.message, 'error'); return; }
 
-        /* 4) Apply new stock safely (Calculating base units) */
-        for(const l of billLines){
-          let baseQty = l.dual && l.unit === l.pack_unit ? (Number(l.qty) * Number(l.pack_size)) : Number(l.qty);
+        for(const l of itemsToInsert){
+          let baseQty = l.qty;
+          const p = DB.products.find(prod => prod.id === l.product_id);
+          if (p && p.dual && l.unit === p.pack_unit) baseQty = baseQty * Number(p.pack_size);
           await adjustStock(l.product_id, baseQty);
         }
       } else {
-        /* 1) Insert bill header */
         const ins = await sb.from('supplier_invoices').insert(data).select().single();
         if(ins.error){ toast(ins.error.message,'error'); btn.disabled = false; btn.textContent = 'Save'; return; }
-        const bill = ins.data;
-
-        /* 2) Insert items */
-               /* 2) Insert items */
-        const { error: itemErr } = await sb.from('supplier_invoice_items').insert(billLines.map(l=>({
-          supplier_invoice_id: bill.id,
-          product_id: l.product_id,
-          product_name: l.product_name,
-          unit: l.unit,
-          qty: l.qty,
-          cost: l.cost,
-          total: l.total
-        })));
+        
+        const { error: itemErr } = await sb.from('supplier_invoice_items').insert(itemsToInsert.map(i => ({...i, supplier_invoice_id: ins.data.id})));
         if(itemErr) {
           toast('Failed to save products: ' + itemErr.message, 'error');
-          await sb.from('supplier_invoices').delete().eq('id', bill.id); // Rollback
+          await sb.from('supplier_invoices').delete().eq('id', ins.data.id);
           btn.disabled = false; btn.textContent = 'Save'; 
           return;
         }
 
-        /* 3) Add stock safely (Calculating base units) */
-        for(const l of billLines){
-          let baseQty = l.dual && l.unit === l.pack_unit ? (Number(l.qty) * Number(l.pack_size)) : Number(l.qty);
+        for(const l of itemsToInsert){
+          let baseQty = l.qty;
+          const p = DB.products.find(prod => prod.id === l.product_id);
+          if (p && p.dual && l.unit === p.pack_unit) baseQty = baseQty * Number(p.pack_size);
           await adjustStock(l.product_id, baseQty);
         }
       }
 
       await syncDB();
-      toast(existing?'Bill updated — stock adjusted':'Bill saved — stock added','success');
+      toast(existing?'Bill updated':'Bill saved','success');
       closeModal();
       route();
     };
