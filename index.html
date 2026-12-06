@@ -1695,11 +1695,35 @@ async function renderPartyProfile(content, id, type){
 
     <div class="card">
       <div class="card-title">Statement (running balance)</div>
-      ${(()=>{
-        const tl = [
-          ...invs.map(i=>({ date: txDate(i,'invoice_date'), type:'Invoice', ref:i.invoice_no, debit:Number(i.total||0), credit:0, id:i.id })),
-          ...pays.map(p=>({ date: txDate(p,'payment_date'), type:'Payment', ref:p.mode, debit:0, credit:Number(p.amount||0), id:p.id }))
-        ].sort((a,b)=>a.date.localeCompare(b.date));
+            ${(()=>{
+        const tl = [];
+        
+        // 1. Process Invoices & Returns
+        invs.forEach(i => {
+          const invTotal = Number(i.total || 0);
+          const invPaid = Number(i.paid || 0);
+          
+          if (invTotal < 0) {
+            // It's a return (credit note). Put it in the Credit column as a positive number.
+            tl.push({ date: txDate(i,'invoice_date'), type:'Return', ref:i.invoice_no, debit:0, credit:Math.abs(invTotal), id:i.id });
+          } else {
+            // Normal Invoice goes to Debit
+            tl.push({ date: txDate(i,'invoice_date'), type:'Invoice', ref:i.invoice_no, debit:invTotal, credit:0, id:i.id });
+            
+            // If they paid some amount at the time of the invoice, record it as a Credit on the same day
+            if (invPaid > 0) {
+              tl.push({ date: txDate(i,'invoice_date'), type:'Payment', ref:'Paid w/ Invoice', debit:0, credit:invPaid, id:i.id + '_paid' });
+            }
+          }
+        });
+
+        // 2. Process standalone Payments
+        pays.forEach(p => {
+          tl.push({ date: txDate(p,'payment_date'), type:'Payment', ref:p.mode, debit:0, credit:Number(p.amount||0), id:p.id });
+        });
+
+        // Sort chronologically
+        tl.sort((a,b)=>a.date.localeCompare(b.date));
         if(!tl.length) return '<p style="color:var(--text-3);font-size:13px;text-align:center;padding:20px 0">No transactions yet</p>';
         let bal = 0;
         return `<div class="tbl-wrap"><table>
