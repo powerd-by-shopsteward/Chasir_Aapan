@@ -3710,6 +3710,14 @@ function renderReturns(content){
               <div><label class="label">Refund ₹</label><input class="input" type="number" step="any" min="0" name="amount" value="0" id="rt-amt"></div>
               <div><label class="label">Reason</label><input class="input" name="reason"></div>
             </div>
+            <!-- NEW: Refund Method Selector -->
+            <div>
+              <label class="label">How was the refund handled?</label>
+              <select class="input" name="refund_type" id="rt-refund-type">
+                <option value="cash">💵 Cash Refund (handed money back to customer)</option>
+                <option value="account">📝 Adjust in Account (Credit Note / reduce their due)</option>
+              </select>
+            </div>
           </div>
           <div style="display:flex;justify-content:flex-end"><button class="btn btn-primary" id="rt-from-submit" disabled>Record Return</button></div>
         </form>
@@ -3782,6 +3790,7 @@ function renderReturns(content){
       const fd = new FormData(e.target);
       const qty = Number(fd.get('qty'))||0;
       const amount = Number(fd.get('amount'))||0;
+      const refundType = fd.get('refund_type'); // 'cash' or 'account'
       if(qty <= 0){ toast('Qty must be > 0','error'); return; }
       if(amount <= 0){ toast('Refund must be > 0','error'); return; }
 
@@ -3820,24 +3829,26 @@ function renderReturns(content){
         await adjustStock(productId, baseQty);
       }
 
-      /* 3) Create credit note on the party */
-      const creditNo = 'RET-' + Date.now().toString().slice(-6);
-      await sb.from('invoices').insert({
-        invoice_no: creditNo,
-        party_id: selectedInvoice.party_id,
-        party_type: selectedInvoice.party_type,
-        subtotal: -amount,
-        discount: 0,
-        total: -amount,
-        paid: 0,
-        due: -amount,
-        notes: 'Return refund from ' + selectedInvoice.invoice_no,
-        invoice_date: dt.date,
-        tx_time: dt.time
-      });
+      /* 3) ONLY create a credit note if the refund was adjusted in their account */
+      if (refundType === 'account') {
+        const creditNo = 'RET-' + Date.now().toString().slice(-6);
+        await sb.from('invoices').insert({
+          invoice_no: creditNo,
+          party_id: selectedInvoice.party_id,
+          party_type: selectedInvoice.party_type,
+          subtotal: -amount,
+          discount: 0,
+          total: -amount,
+          paid: 0,
+          due: -amount,
+          notes: 'Return refund from ' + selectedInvoice.invoice_no,
+          invoice_date: dt.date,
+          tx_time: dt.time
+        });
+      }
 
       await syncDB();
-      toast('Return recorded — stock restored & party credited','success');
+      toast('Return recorded — stock restored', 'success');
       route();
     };
   }
