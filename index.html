@@ -1942,6 +1942,14 @@ function renderNewInvoice(content, partyType, preselectPartyId){
         <label class="label">Add Item</label>
         ${searchSelectHTML('ni-prod-ss','Type product name...')}
       </div>
+
+      <!-- NEW BULK GST BOX -->
+      <div id="ni-bulk-gst" style="display:none; align-items:center; gap:10px; background:#eff6ff; padding:10px; border-radius:8px; border:1px solid #bfdbfe;">
+        <label style="font-size:13px; font-weight:600; color:var(--blue-700); margin:0;">Apply GST to all items:</label>
+        <input type="number" id="ni-bulk-gst-rate" class="input" style="width:80px; padding:6px 8px;" placeholder="18">
+        <span style="font-weight:600; color:var(--blue-700);">%</span>
+        <button type="button" id="ni-apply-bulk-gst" class="btn btn-sm btn-primary" style="padding:6px 12px;">Apply to All</button>
+      </div>
       
       <div id="ni-lines"></div>
 
@@ -1962,9 +1970,25 @@ function renderNewInvoice(content, partyType, preselectPartyId){
   `;
 
   const gstToggle = $('#ni-gst-toggle');
+  const bulkGstBox = $('#ni-bulk-gst');
+  
   gstToggle.onchange = () => {
     isGstEnabled = gstToggle.checked;
+    bulkGstBox.style.display = isGstEnabled ? 'flex' : 'none';
     renderLines();
+  };
+
+  // Bulk Apply Logic
+  $('#ni-apply-bulk-gst').onclick = () => {
+    const rate = Number($('#ni-bulk-gst-rate').value);
+    if (isNaN(rate) || rate < 0) { toast('Enter a valid GST %', 'error'); return; }
+    
+    lines.forEach(l => {
+      l.gst_rate = rate;
+      l.gst_amount = l.total * (rate / 100);
+    });
+    renderLines();
+    toast('GST applied to all items', 'success');
   };
 
   const partySS = $('#ni-party-ss');
@@ -3359,6 +3383,15 @@ function openPurchaseBillForm(s, existing){
         <label class="label">Add item to stock</label>
         ${searchSelectHTML('bf-prod-ss','Search product...')}
       </div>
+
+      <!-- NEW BULK GST BOX -->
+      <div id="bf-bulk-gst" style="display:${isGstEnabled?'flex':'none'}; align-items:center; gap:10px; background:#eff6ff; padding:10px; border-radius:8px; border:1px solid #bfdbfe;">
+        <label style="font-size:13px; font-weight:600; color:var(--blue-700); margin:0;">Apply GST to all items:</label>
+        <input type="number" id="bf-bulk-gst-rate" class="input" style="width:80px; padding:6px 8px;" placeholder="18">
+        <span style="font-weight:600; color:var(--blue-700);">%</span>
+        <button type="button" id="bf-apply-bulk-gst" class="btn btn-sm btn-primary" style="padding:6px 12px;">Apply to All</button>
+      </div>
+
       <div id="bf-lines"></div>
 
       <div class="grid-2">
@@ -3377,9 +3410,25 @@ function openPurchaseBillForm(s, existing){
   `, root => {
 
     const toggle = root.querySelector('#bf-gst-toggle');
+    const bulkGstBox = root.querySelector('#bf-bulk-gst');
+    
     toggle.onchange = () => {
       isGstEnabled = toggle.checked;
+      bulkGstBox.style.display = isGstEnabled ? 'flex' : 'none';
       renderBillLines();
+    };
+
+    // Bulk Apply Logic
+    root.querySelector('#bf-apply-bulk-gst').onclick = () => {
+      const rate = Number(root.querySelector('#bf-bulk-gst-rate').value);
+      if (isNaN(rate) || rate < 0) { toast('Enter a valid GST %', 'error'); return; }
+      
+      billLines.forEach(l => {
+        l.gst_rate = rate;
+        l.gst_amount = l.total * (rate / 100);
+      });
+      renderBillLines();
+      toast('GST applied to all items', 'success');
     };
 
     function addProductToBill(p) {
