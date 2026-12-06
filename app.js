@@ -3,8 +3,8 @@
 // ============================================================
 
 // 1. Supabase Configuration (Paste your credentials here)
-const SUPABASE_URL = 'YOUR_SUPABASE_URL';
-const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY';
+const SUPABASE_URL = 'https://mpkjprhrlpaviqznnnct.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_l5ElsZj9k0EFvlS3N8uYGw_0WEEoZHe';
 export const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 // 2. Constants
