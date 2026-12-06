@@ -4739,9 +4739,10 @@ function renderGstReports(content){
             "Total": Number(i.total)
           };
         });
-        const wsSales = XLSX.utils.json_to_sheet(salesData);
+                const wsSales = XLSX.utils.json_to_sheet(salesData);
+        // Auto-size columns for Sales
+        wsSales['!cols'] = [{wch:15}, {wch:12}, {wch:25}, {wch:15}, {wch:15}, {wch:15}, {wch:15}];
         XLSX.utils.book_append_sheet(wb, wsSales, "Sales (Output)");
-
         // 3. Purchases Sheet
         const purchaseData = currentPurchases.map(b => {
           const s = DB.suppliers.find(x=>x.id===b.supplier_id);
@@ -4755,9 +4756,10 @@ function renderGstReports(content){
             "Total": Number(b.total)
           };
         });
-        const wsPurchases = XLSX.utils.json_to_sheet(purchaseData);
+               const wsPurchases = XLSX.utils.json_to_sheet(purchaseData);
+        // Auto-size columns for Purchases
+        wsPurchases['!cols'] = [{wch:15}, {wch:12}, {wch:25}, {wch:15}, {wch:15}, {wch:15}, {wch:15}];
         XLSX.utils.book_append_sheet(wb, wsPurchases, "Purchases (Input)");
-
         // Save file
         XLSX.writeFile(wb, `GST_Report_${currentTotals.from}_to_${currentTotals.to}.xlsx`);
         
