@@ -2539,12 +2539,17 @@ function openProductForm(existing, prefill, onCreated){
           </div>
         </div>
         <div style="margin-top:10px">
-          <label class="label">1 <span class="pk-lbl">${p.pack_unit}</span> = <input class="input" type="number" step="any" min="0.01" name="pack_size" value="${p.pack_size||50}" style="display:inline-block;width:100px;margin:0 6px"> <span class="bs-lbl">${p.base_unit}</span></label>
+          <label class="label">1 <span class="pk-lbl">${p.pack_unit}</span> = <input class="input" type="number" step="any" min="0.01" name="pack_size" id="pack_size_input" value="${p.pack_size||50}" style="display:inline-block;width:100px;margin:0 6px"> <span class="bs-lbl">${p.base_unit}</span></label>
         </div>
+        
         <div class="grid-2" style="margin-top:10px">
           <div><label class="label">Cost / base unit (₹)</label><input class="input" type="number" step="any" min="0" name="cost_base" id="cost_base_input" value="${p.cost||0}"></div>
           <div><label class="label">Cost / pack (₹) — auto syncs</label><input class="input" type="number" step="any" min="0" name="cost_pack" id="cost_pack_input" value="${(p.cost>0 && p.pack_size>0) ? (p.cost*p.pack_size).toFixed(2) : 0}"></div>
-          <div><label class="label">Selling price / base unit (₹)</label><input class="input" type="number" step="any" min="0" name="selling_price" value="${p.selling_price||0}"></div>
+          
+          <!-- NEW FIELDS ADDED HERE -->
+          <div><label class="label">Selling price / base unit (₹)</label><input class="input" type="number" step="any" min="0" name="selling_price" id="sp_base_input" value="${p.selling_price||0}"></div>
+          <div><label class="label">Selling price / pack (₹) — auto syncs</label><input class="input" type="number" step="any" min="0" name="selling_price_pack" id="sp_pack_input" value="${(p.selling_price>0 && p.pack_size>0) ? (p.selling_price*p.pack_size).toFixed(2) : 0}"></div>
+          
           <div><label class="label">Stock (base unit)</label><input class="input" type="number" step="any" min="0" name="stock2" value="${p.stock||0}"></div>
           <div><label class="label">Low alert (base)</label><input class="input" type="number" step="any" min="0" name="low2" value="${p.low_stock_alert||5}"></div>
         </div>
@@ -2558,7 +2563,6 @@ function openProductForm(existing, prefill, onCreated){
       </div>
 
       <p class="field-hint">💡 Selling price will auto-fill on invoices, but you can change it there.</p>
-      <p class="field-hint">🏢 Company is for internal filtering only — it never shows on customer/retailer invoices.</p>
 
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px">
         <button type="button" class="btn btn-ghost" onclick="closeModal()">Cancel</button>
@@ -2583,18 +2587,33 @@ function openProductForm(existing, prefill, onCreated){
     };
     if(bu){ bu.onchange = upLbls; pu.onchange = upLbls; upLbls(); }
 
+    // Auto-sync Cost
     const cb = root.querySelector('#cost_base_input');
     const cp = root.querySelector('#cost_pack_input');
-    const ps = root.querySelector('[name="pack_size"]');
+    const ps = root.querySelector('#pack_size_input');
     if(cb && cp && ps){
-      const sync = ()=>{
+      const syncCost = ()=>{
         const size = Number(ps.value)||1;
         if(document.activeElement === cp) cb.value = (Number(cp.value)/size).toFixed(4);
         else if(document.activeElement === cb) cp.value = ((Number(cb.value)||0)*size).toFixed(2);
       };
-      cp.addEventListener('input', sync);
-      cb.addEventListener('input', sync);
-      ps.addEventListener('input', sync);
+      cp.addEventListener('input', syncCost);
+      cb.addEventListener('input', syncCost);
+      ps.addEventListener('input', syncCost);
+    }
+
+    // Auto-sync Selling Price (NEW)
+    const spBase = root.querySelector('#sp_base_input');
+    const spPack = root.querySelector('#sp_pack_input');
+    if(spBase && spPack && ps){
+      const syncSp = ()=>{
+        const size = Number(ps.value)||1;
+        if(document.activeElement === spPack) spBase.value = (Number(spPack.value)/size).toFixed(4);
+        else if(document.activeElement === spBase) spPack.value = ((Number(spBase.value)||0)*size).toFixed(2);
+      };
+      spPack.addEventListener('input', syncSp);
+      spBase.addEventListener('input', syncSp);
+      ps.addEventListener('input', syncSp);
     }
 
     root.querySelector('#prf').onsubmit = async e => {
@@ -2612,13 +2631,18 @@ function openProductForm(existing, prefill, onCreated){
         const costPack = Number(fd.get('cost_pack'))||0;
         const costBase = Number(fd.get('cost_base'))||0;
         const finalCostBase = costPack > 0 ? (costPack / packSize) : costBase;
+        
+        const spPack = Number(fd.get('selling_price_pack'))||0;
+        const spBase = Number(fd.get('selling_price'))||0;
+        const finalSpBase = spPack > 0 ? (spPack / packSize) : spBase;
+
         data = {
           name, category: fd.get('category')||'', dual:true,
           base_unit: fd.get('base_unit'),
           pack_unit: fd.get('pack_unit'),
           pack_size: packSize,
           cost: Math.round(finalCostBase * 10000)/10000,
-          selling_price: Number(fd.get('selling_price')) || 0,
+          selling_price: Math.round(finalSpBase * 10000)/10000, // Save base selling price
           stock: Number(fd.get('stock2'))||0,
           low_stock_alert: Number(fd.get('low2'))||0,
           primary_unit: fd.get('primary_unit')||'base_unit',
