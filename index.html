@@ -4990,12 +4990,23 @@ function renderMyShop(content){
         </div>
       </div>
 
-      <!-- Description -->
-      <p style="font-size: 13px; color: #cbd5e1; line-height: 1.6; margin-bottom: 24px;">
-        We create customised software tailored to your business needs, helping you manage operations smarter and more efficiently. We also provide professional online advertising services to promote your business, reach more customers, and build your brand.
-        <br><br>
-        <span style="color: #fff; font-weight: 600;">Your Business. Our Digital Solutions. Your Growth.</span>
-      </p>
+      <!-- UPDATED DESCRIPTION -->
+      <div style="font-size: 13px; color: #cbd5e1; line-height: 1.6; margin-bottom: 24px;">
+        <p style="margin-bottom: 16px;">
+          We create customised software tailored to your business needs, helping you manage operations smarter and more efficiently. We also provide professional online advertising services to promote your business, reach more customers, and build your brand.
+        </p>
+        
+        <!-- Domain Offer Box -->
+        <div style="background: rgba(255,255,255,0.05); padding: 14px; border-radius: 8px; border-left: 3px solid #38bdf8; margin-bottom: 16px;">
+          <p style="color: #fff; font-weight: 600; margin-bottom: 6px; font-size: 14px;">Need a domain for your business?</p>
+          <p style="font-size: 12px; margin-bottom: 10px; color: #cbd5e1;">
+            Get your own software subdomain (e.g. <strong style="color: #93c5fd;">${(SETTINGS.shop_name || 'shop').toLowerCase().replace(/[^a-z0-9]/g, '')}.shopsteward.in</strong>) or a custom domain such as .com, .in, .shop, or .org.
+          </p>
+          <p style="font-size: 12px; font-weight: 600; color: #38bdf8;">Contact ShopSteward to get started!</p>
+        </div>
+        
+        <span style="color: #fff; font-weight: 600; font-size: 14px;">Your Business. Our Digital Solutions. Your Growth.</span>
+      </div>
 
       <!-- Social Icons & CTA -->
       <div>
