@@ -2370,7 +2370,7 @@ async function renderInvoiceView(content, id){
         <div style="font-size:12px;color:var(--text-2)">${esc(SETTINGS.owner_name)}</div>
         <div style="font-size:12px;color:var(--text-2)">${esc(SETTINGS.address)}</div>
         ${SETTINGS.phone?`<div style="font-size:12px;color:var(--text-2)">Ph: ${esc(SETTINGS.phone)}</div>`:''}
-        ${SETTINGS.gst_enabled && SETTINGS.gst_number?`<div style="font-size:12px;color:var(--text-2)">GSTIN: ${esc(SETTINGS.gst_number)}</div>`:''}
+        ${SETTINGS.gst_number ? `<div style="font-size:12px;color:var(--text-2)">GSTIN: ${esc(SETTINGS.gst_number)}</div>` : ''}
       </div>
       <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:16px;flex-wrap:wrap;gap:12px">
         <div>
@@ -5017,19 +5017,18 @@ function renderMyShop(content){
       </form>
     </div>
 
-    <!-- GST -->
+      <!-- GST -->
     <div class="card">
-      <div class="card-title">GST</div>
-      <label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:13px;padding:10px;background:#f8fafc;border-radius:8px;border:1px solid var(--border)">
-        <input type="checkbox" id="gst-toggle" ${SETTINGS.gst_enabled?'checked':''}>
-        <span>
-          <b>Enable GST on invoices</b><br>
-          <span style="font-size:11px;color:var(--text-2)">When on, invoices will show GST fields and calculations.</span>
-        </span>
-      </label>
-      <div id="gst-fields" style="display:${SETTINGS.gst_enabled?'grid':'none'};grid-template-columns:1fr 1fr;gap:12px;margin-top:12px">
-        <div><label class="label">GSTIN</label><input class="input" id="gst-number" value="${esc(SETTINGS.gst_number)}" placeholder="22AAAAA0000A1Z5"></div>
-        <div><label class="label">Default GST rate (%)</label><input class="input" type="number" step="any" min="0" id="gst-rate" value="${SETTINGS.gst_rate||18}"></div>
+      <div class="card-title">GST Settings</div>
+      <div id="gst-fields" style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+        <div>
+          <label class="label">Your Shop GSTIN</label>
+          <input class="input" id="gst-number" value="${esc(SETTINGS.gst_number)}" placeholder="22AAAAA0000A1Z5">
+        </div>
+        <div>
+          <label class="label">Default GST rate (%)</label>
+          <input class="input" type="number" step="any" min="0" id="gst-rate" value="${SETTINGS.gst_rate||18}">
+        </div>
       </div>
     </div>
   `;
@@ -5072,15 +5071,7 @@ function renderMyShop(content){
     const ok = await saveSettings();
     if(ok){ toast('Shop details saved','success'); route(); }
   };
-
-  /* ---------- GST toggle ---------- */
-  $('#gst-toggle').onchange = async e => {
-    SETTINGS.gst_enabled = e.target.checked;
-    $('#gst-fields').style.display = SETTINGS.gst_enabled ? 'grid' : 'none';
-    await saveSettings();
-    toast('GST ' + (SETTINGS.gst_enabled ? 'enabled' : 'disabled'), 'success');
-  };
-
+   /* ---------- GST Settings Save ---------- */
   ['gst-number','gst-rate'].forEach(id=>{
     $('#'+id).onchange = async e => {
       if(id === 'gst-number') SETTINGS.gst_number = e.target.value;
@@ -5158,16 +5149,16 @@ function renderBackup(content){
         toast('Analyzing backup...', 'info');
 
         // 1. SCHEMA — the exact columns your Supabase tables accept
-        const SCHEMA = {
-          farmers:                 ['id','name','phone','address','joined_date','tx_time','created_at'],
-          retailers:               ['id','name','phone','address','joined_date','tx_time','created_at'],
-          products:                ['id','name','category','dual','unit','base_unit','pack_unit','pack_size','cost','stock','low_stock_alert','primary_unit','supplier_id','created_at'],
-          invoices:                ['id','invoice_no','party_id','party_type','subtotal','discount','total','paid','due','notes','invoice_date','tx_time','gst_enabled','gst_rate','gst_amount','created_at'],
-          invoice_items:           ['id','invoice_id','product_id','product_name','dual','base_unit','pack_unit','pack_size','unit','qty','price','total','created_at'],
+              const SCHEMA = {
+          farmers:                 ['id','name','phone','address','joined_date','tx_time','gstin','created_at'],
+          retailers:               ['id','name','phone','address','joined_date','tx_time','gstin','created_at'],
+          products:                ['id','name','category','dual','unit','base_unit','pack_unit','pack_size','cost','selling_price','stock','low_stock_alert','primary_unit','supplier_id','created_at'],
+          invoices:                ['id','invoice_no','party_id','party_type','subtotal','discount','total','paid','due','notes','invoice_date','tx_time','gst_enabled','gst_amount','created_at'],
+          invoice_items:           ['id','invoice_id','product_id','product_name','dual','base_unit','pack_unit','pack_size','unit','qty','price','total','gst_rate','gst_amount','created_at'],
           payments:                ['id','party_id','party_type','amount','mode','notes','payment_date','tx_time','created_at'],
           suppliers:               ['id','name','shop_name','phone','email','address','gst','category','notes','opening_balance','joined_date','tx_time','type','created_at'],
-          supplier_invoices:       ['id','supplier_id','bill_no','bill_date','tx_time','subtotal','discount','total','paid','notes','created_at'],
-          supplier_invoice_items:  ['id','supplier_invoice_id','product_id','product_name','unit','qty','cost','total','created_at'],
+          supplier_invoices:       ['id','supplier_id','bill_no','bill_date','tx_time','subtotal','discount','total','paid','notes','gst_enabled','gst_amount','created_at'],
+          supplier_invoice_items:  ['id','supplier_invoice_id','product_id','product_name','unit','qty','cost','total','gst_rate','gst_amount','created_at'],
           supplier_payments:       ['id','supplier_id','amount','mode','notes','payment_date','tx_time','created_at'],
           returns:                 ['id','direction','invoice_id','party_id','party_type','supplier_id','product_id','product_name','unit','qty','base_qty','amount','reason','return_date','tx_time','created_at'],
           expenses:                ['id','category','amount','notes','expense_date','tx_time','created_at']
