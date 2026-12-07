@@ -4977,7 +4977,7 @@ function renderMyShop(content){
     <div class="page-head"><div><h1>My Shop</h1><p>Business details and preferences</p></div></div>
 
     <!-- ========================================== -->
-    <!-- SHOP STEWARD AD BANNER                     -->
+    <!-- SHOP STEWARD AD BANNER (FULL WIDTH)        -->
     <!-- ========================================== -->
     <div class="card" style="background: #0f172a; color: #fff; border: none; padding: 24px; margin-bottom:16px; display: flex; flex-direction: column; justify-content: space-between;">
       
@@ -5069,7 +5069,7 @@ function renderMyShop(content){
     </div>
 
     <!-- GST -->
-    <div class="card">
+    <div class="card" style="margin-bottom:16px;">
       <div class="card-title">GST Settings</div>
       <div id="gst-fields" style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
         <div>
@@ -5082,6 +5082,12 @@ function renderMyShop(content){
         </div>
       </div>
     </div>
+
+    <!-- ========================================== -->
+    <!-- SUBSCRIPTION CARD PLACEHOLDER (BOTTOM)     -->
+    <!-- ========================================== -->
+    <div id="sub-card-placeholder" style="margin-bottom:16px;"></div>
+
   `;
 
   /* ---------- Logo upload ---------- */
@@ -7135,7 +7141,7 @@ window.BluetoothPrinter = (function(){
       '</div>';
   }
 
-  const _origMyShop = window.renderMyShop;
+   const _origMyShop = window.renderMyShop;
   if (typeof _origMyShop === 'function') {
     window.renderMyShop = function (content) {
       _origMyShop.apply(this, arguments);
@@ -7144,7 +7150,16 @@ window.BluetoothPrinter = (function(){
         if (old) old.remove();
         const wrap = document.createElement('div');
         wrap.innerHTML = buildSubCardHTML();
-        content.insertBefore(wrap.firstElementChild, content.firstChild);
+        
+        // --- UPDATED TO TARGET THE BOTTOM PLACEHOLDER ---
+        const placeholder = content.querySelector('#sub-card-placeholder');
+        if (placeholder) {
+          placeholder.appendChild(wrap.firstElementChild);
+        } else {
+          // Fallback just in case
+          content.insertBefore(wrap.firstElementChild, content.firstChild);
+        }
+        // ------------------------------------------------
 
         const mainBtn = content.querySelector('#sub-main-btn');
         if (mainBtn) mainBtn.onclick = function () { openSubscriptionModal(); };
@@ -7156,7 +7171,6 @@ window.BluetoothPrinter = (function(){
       } catch (e) { console.warn('[SUB] card:', e); }
     };
   }
-
   // ---------- MODAL A: SUBSCRIBE / RENEW ----------
   window.openSubscriptionModal = function () {
     const str = buildUpiString(SUB_PLAN_AMOUNT, 'Subscription renewal - ' + ((typeof SETTINGS !== 'undefined' && SETTINGS.shop_name) || 'Shop'));
