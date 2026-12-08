@@ -2399,7 +2399,7 @@ async function renderInvoiceView(content, id){
       <div style="border-top:1px dashed var(--border-2);padding-top:12px;font-size:13px;display:flex;flex-direction:column;gap:6px;align-items:flex-end">
         <div style="display:flex;gap:20px;min-width:220px;justify-content:space-between"><span style="color:var(--text-2)">Subtotal</span><b>${rs(inv.subtotal)}</b></div>
         ${Number(inv.discount)>0?`<div style="display:flex;gap:20px;min-width:220px;justify-content:space-between"><span style="color:var(--text-2)">Discount</span><b style="color:var(--red)">− ${rs(inv.discount)}</b></div>`:''}
-        ${inv.gst_enabled?`<div style="display:flex;gap:20px;min-width:220px;justify-content:space-between"><span style="color:var(--text-2)">GST @ ${inv.gst_rate}%</span><b>${rs(inv.gst_amount)}</b></div>`:''}
+       ${Number(inv.gst_amount) > 0 ? `<div style="display:flex;gap:20px;min-width:220px;justify-content:space-between"><span style="color:var(--text-2)">GST</span><b>${rs(inv.gst_amount)}</b></div>` : ''}
         <div style="display:flex;gap:20px;min-width:220px;justify-content:space-between;font-size:15px;padding-top:6px;border-top:1px solid var(--border)"><b>Total</b><b>${rs(inv.total)}</b></div>
         <div style="display:flex;gap:20px;min-width:220px;justify-content:space-between"><span style="color:var(--text-2)">Paid</span><b style="color:var(--green)">${rs(inv.paid)}</b></div>
         <div style="display:flex;gap:20px;min-width:220px;justify-content:space-between"><span style="color:var(--text-2)">Due</span><b style="color:${Number(inv.due)>0?'var(--red)':'var(--green)'}">${rs(inv.due)}</b></div>
@@ -5428,7 +5428,7 @@ window.USBPrinter = (function(){
     txt += line + '\n';
     txt += 'Subtotal: ' + Number(inv.subtotal).toFixed(2) + '\n';
     if(Number(inv.discount) > 0) txt += 'Discount: -' + Number(inv.discount).toFixed(2) + '\n';
-    if(inv.gst_enabled) txt += 'GST @ ' + inv.gst_rate + '%: ' + Number(inv.gst_amount).toFixed(2) + '\n';
+   if(Number(inv.gst_amount) > 0) txt += 'GST: ' + Number(inv.gst_amount).toFixed(2) + '\n';
     txt += 'Total: ' + Number(inv.total).toFixed(2) + '\n';
     txt += 'Paid: '  + Number(inv.paid).toFixed(2)  + '\n';
     txt += 'Due: '   + Number(inv.due).toFixed(2)   + '\n';
@@ -6227,9 +6227,9 @@ window.BluetoothPrinter = (function(){
       if(Number(inv.discount) > 0){
         encoder.text(padLine('Discount:', '-Rs.' + Number(inv.discount).toFixed(2))).newline();
       }
-      if(inv.gst_enabled && Number(inv.gst_amount) > 0){
-        encoder.text(padLine('GST ' + inv.gst_rate + '%:', 'Rs.' + Number(inv.gst_amount).toFixed(2))).newline();
-      }
+     if(Number(inv.gst_amount) > 0){
+  encoder.text(padLine('GST:', 'Rs.' + Number(inv.gst_amount).toFixed(2))).newline();
+}
       encoder.bold(true);
       encoder.text(padLine('Total:', 'Rs.' + Number(inv.total).toFixed(2))).newline();
       encoder.bold(false);
@@ -6525,7 +6525,7 @@ window.BluetoothPrinter = (function(){
     }
     row('Subtotal', pdfRs(inv.subtotal));
     if(Number(inv.discount) > 0) row('Discount', '- ' + pdfRs(inv.discount));
-    if(inv.gst_enabled)          row('GST @ ' + inv.gst_rate + '%', pdfRs(inv.gst_amount));
+    if (Number(inv.gst_amount) > 0) row('GST', pdfRs(inv.gst_amount));
     doc.setDrawColor(220);
     doc.line(labelX, y-2, valX, y-2);
     y += 2;
@@ -7637,7 +7637,7 @@ document.addEventListener('click', function(e) {
     }
     row('Subtotal', pdfRs(inv.subtotal));
     if (Number(inv.discount) > 0) row('Discount', '- ' + pdfRs(inv.discount));
-    if (inv.gst_enabled) row('GST @ ' + inv.gst_rate + '%', pdfRs(inv.gst_amount));
+    if(Number(inv.gst_amount) > 0) row('GST', pdfRs(inv.gst_amount));
     doc.setDrawColor(220);
     doc.line(labelX, y - 2, valX, y - 2);
     y += 2;
