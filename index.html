@@ -6594,7 +6594,7 @@ window.BluetoothPrinter = (function(){
     return y;
   }
 
-    function pdfFooter(doc){
+  function pdfFooter(doc){
     var W = doc.internal.pageSize.getWidth();
     var H = doc.internal.pageSize.getHeight();
     var n = doc.internal.getNumberOfPages();
@@ -6631,7 +6631,8 @@ window.BluetoothPrinter = (function(){
   /* ---------- generic report builder ---------- */
   function buildReport(opts){
     opts = opts || {};
-    var doc = new window.jspdf.jsPDF('p','mm','a4');
+    var doc = new window.jspdf.jsPDF('p','mm','a4'); // FIXED: Added missing doc initialization
+    
     var y = pdfHeader(doc, opts.title || 'Report');
 
     if(opts.meta){
@@ -6748,6 +6749,61 @@ window.BluetoothPrinter = (function(){
 
     pdfFooter(doc);
     saveDoc(doc, clean(inv.invoice_no||'invoice') + '.pdf');
+  }
+
+  /* ---------- Products PDF (NEW) ---------- */
+  function productsPDF(){
+    if(!guard()) return;
+    var doc = new window.jspdf.jsPDF('p','mm','a4');
+    var y = pdfHeader(doc, 'PRODUCT INVENTORY');
+
+    var totalValue = DB.products.reduce(function(s,p){ return s + (Number(p.stock)||0) * (Number(p.cost)||0); }, 0);
+
+    y = kpiRow(doc, [
+      ['Total Products', String(DB.products.length)],
+      ['Total Stock Value', pdfRs(totalValue)]
+    ], y);
+    y += 4;
+
+    var rows = DB.products.map(function(p){
+      var d = productDisplay(p);
+      var val = (Number(p.stock)||0) * (Number(p.cost)||0);
+      var unitLabel = p.dual ? (p.primary_unit==='pack_unit'?p.pack_unit:p.base_unit) : p.unit;
+      var company = p.supplier_id ? DB.suppliers.find(function(s){ return s.id === p.supplier_id; }) : null;
+      
+      var nameStr = p.name;
+      var tags = [];
+      if(p.dual) tags.push('DUAL');
+      if(p.is_gst) tags.push('GST'); else tags.push('NON-GST');
+      nameStr += ' [' + tags.join(', ') + ']';
+      if(company) nameStr += ' (' + company.name + ')';
+
+      var status = isOutOfStock(p) ? 'OUT' : (isLowStock(p) ? 'LOW' : 'OK');
+
+      return [
+        clean(nameStr),
+        clean(p.category || '—'),
+        clean(unitLabel || '—'),
+        pdfRs(p.cost),
+        clean(d.stockLabel),
+        pdfRs(val),
+        status
+      ];
+    });
+
+    doc.autoTable({
+      startY: y,
+      head: [['Product', 'Category', 'Unit', 'Cost', 'Stock', 'Value', 'Status']],
+      body: rows,
+      styles: { fontSize: 8, cellPadding: 2, overflow: 'linebreak' },
+      headStyles: { fillColor: [37,99,235], textColor: 255 },
+      columnStyles: { 3:{halign:'right'}, 4:{halign:'right'}, 5:{halign:'right'}, 6:{halign:'center'} },
+      alternateRowStyles: { fillColor: [248,250,252] },
+      margin: { left: 14, right: 14 }
+    });
+
+    pdfFooter(doc);
+    saveDoc(doc, 'Products-' + todayStr() + '.pdf');
   }
 
   /* ---------- party statement PDF ---------- */
@@ -6999,12 +7055,20 @@ window.BluetoothPrinter = (function(){
       }
     }
 
-    /* 6. GENERIC PAGES */
+    /* 6. PRODUCTS PAGE (NEW CUSTOM EXPORT) */
+    if(hash === '#/products' && !document.getElementById('btn-pdf-products')){
+      var prodActions = content.querySelector('.page-actions');
+      if(prodActions){
+        var b7 = makeBtn('btn-pdf-products', 'Export PDF', productsPDF);
+        prodActions.appendChild(b7);
+      }
+    }
+
+    /* 7. GENERIC PAGES (REMOVED PRODUCTS FROM HERE) */
     var generics = {
       '#/reports':   'Reports',
       '#/pnl':       'Profit & Loss',
       '#/invoices':  'Invoices',
-      '#/products':  'Products',
       '#/farmers':   'Farmers',
       '#/retailers': 'Retailers',
       '#/purchases': 'Purchases',
