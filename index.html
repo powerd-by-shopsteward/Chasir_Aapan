@@ -664,10 +664,10 @@ function stockBadge(p){
 }
 function productLineLabel(line){
   if(line.dual){
-    if(line.unit === line.pack_unit) return line.product_name + ' — ' + fmtNum(line.pack_size) + ' ' + line.base_unit + ' (' + line.pack_unit + ')';
-    return line.product_name + ' — ' + line.unit;
+    if(line.unit === line.pack_unit) return line.product_name + ' - ' + fmtNum(line.pack_size) + ' ' + line.base_unit + ' (' + line.pack_unit + ')';
+    return line.product_name + ' - ' + line.unit;
   }
-  return line.product_name + (line.unit ? ' — ' + line.unit : '');
+  return line.product_name + (line.unit ? ' - ' + line.unit : '');
 }
 function lineDeductBaseQty(line){
   if(line.dual && line.unit === line.pack_unit) return Number(line.qty) * Number(line.pack_size);
