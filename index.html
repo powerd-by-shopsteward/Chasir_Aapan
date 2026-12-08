@@ -70,6 +70,24 @@ textarea.input{resize:vertical;min-height:60px}
 .grid-3{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
 .grid-4{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px}
 
+/* ---- Product View Toggle ---- */
+.view-toggle { display: flex; background: var(--bg); padding: 4px; border-radius: 8px; border: 1px solid var(--border); }
+.view-toggle button { border: none; background: transparent; padding: 6px 12px; border-radius: 6px; cursor: pointer; color: var(--text-2); font-size: 13px; font-weight: 500; transition: 0.2s; display: flex; align-items: center; justify-content: center; gap: 4px; }
+.view-toggle button.active { background: #fff; color: var(--blue-600); box-shadow: 0 1px 3px rgba(0,0,0,0.1); font-weight: 600; }
+
+/* ---- Product Grid ---- */
+.product-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+.product-card { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 16px; transition: 0.2s; display: flex; flex-direction: column; box-shadow: var(--shadow-sm); }
+.product-card:hover { box-shadow: var(--shadow-md); transform: translateY(-2px); border-color: var(--blue-100); }
+.product-card-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; gap: 8px; }
+.product-card-title { font-weight: 700; font-size: 15px; color: var(--text); margin-bottom: 6px; line-height: 1.2; }
+.product-card-meta { font-size: 11px; color: var(--text-2); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.product-card-body { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 10px 0 16px 0; padding: 12px; background: #f8fafc; border-radius: 8px; border: 1px solid var(--border); }
+.pc-stat-label { font-size: 10px; color: var(--text-2); text-transform: uppercase; font-weight: 600; letter-spacing: 0.5px; }
+.pc-stat-value { font-size: 13px; font-weight: 700; color: var(--text); margin-top: 2px; }
+.product-card-actions { display: flex; gap: 6px; margin-top: auto; }
+.product-card-actions button { flex: 1; padding: 6px 0; justify-content: center; }
+     
 /* ---- Tables ---- */
 .tbl-wrap{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-size:13px}
@@ -2436,13 +2454,22 @@ function renderProducts(content){
   const categories = [...new Set(list.map(p=>p.category).filter(Boolean))].sort();
   const totalCostValue = list.reduce((s,p)=>s + (Number(p.stock)||0) * (Number(p.cost)||0), 0);
 
+  // Persist the view mode globally so it doesn't reset when you navigate
+  if (typeof window.prodViewMode === 'undefined') window.prodViewMode = 'list';
+
   content.innerHTML = `
     <div class="page-head">
       <div><h1>Products</h1><p>${list.length} SKUs • total stock value ${rs(totalCostValue)}</p></div>
-      <div class="page-actions">
+      <div class="page-actions" style="align-items: center;">
+        <!-- VIEW TOGGLE -->
+        <div class="view-toggle">
+          <button id="view-list" class="${window.prodViewMode === 'list' ? 'active' : ''}">☰ List</button>
+          <button id="view-grid" class="${window.prodViewMode === 'grid' ? 'active' : ''}">▦ Grid</button>
+        </div>
         <button class="btn btn-primary" id="add-prod">+ Add Product</button>
       </div>
     </div>
+
     <div class="card" style="margin-bottom:16px;display:flex;gap:10px;flex-wrap:wrap;align-items:end">
       <div style="flex:2;min-width:200px"><label class="label">Search</label><input class="input" id="p-search" placeholder="Name or category..."></div>
       <div style="flex:1;min-width:140px"><label class="label">Company / Supplier</label>
@@ -2473,14 +2500,9 @@ function renderProducts(content){
         </select>
       </div>
     </div>
-    <div class="card">
-      <div class="tbl-wrap">
-        <table>
-          <thead><tr><th>Product</th><th>Category</th><th>Unit</th><th style="text-align:right">Cost</th><th style="text-align:right">Stock</th><th style="text-align:right">Value</th><th>Status</th><th></th></tr></thead>
-          <tbody id="p-body"></tbody>
-        </table>
-      </div>
-    </div>
+
+    <!-- CONTAINER THAT SWITCHES BETWEEN LIST AND GRID -->
+    <div id="product-view-container"></div>
   `;
 
   function filtered(){
@@ -2507,47 +2529,131 @@ function renderProducts(content){
     return arr;
   }
 
-  function renderTable(){
-    const arr = filtered();
-    $('#p-body').innerHTML = arr.length === 0
-      ? `<tr><td colspan="8" style="text-align:center;padding:40px;color:var(--text-2)">No products match</td></tr>`
-      : arr.map(p=>{
-        const d = productDisplay(p);
-        const val = (Number(p.stock)||0) * (Number(p.cost)||0);
-        const unitLabel = p.dual ? (p.primary_unit==='pack_unit'?p.pack_unit:p.base_unit) : p.unit;
-        const company = p.supplier_id ? DB.suppliers.find(s=>s.id===p.supplier_id) : null;
-        return `<tr>
-          <td>
-            <strong>${esc(p.name)}</strong>
-${p.dual?' <span class="chip chip-blue" style="font-size:9px">DUAL</span>':''}
-${p.is_gst ? ' <span class="chip chip-green" style="font-size:9px">GST</span>' : ' <span class="chip chip-gray" style="font-size:9px">NON-GST</span>'}
-            ${company ? `<div style="font-size:11px;color:var(--blue-600);margin-top:2px">🏢 ${esc(company.name)}</div>` : ''}
-          </td>
-          <td><span class="chip chip-gray">${esc(p.category||'—')}</span></td>
-          <td style="color:var(--text-2);font-size:12px">${esc(unitLabel||'—')}</td>
-          <td style="text-align:right">${rs(p.cost)}</td>
-          <td style="text-align:right;font-weight:600">${esc(d.stockLabel)}</td>
-          <td style="text-align:right;color:var(--text-2)">${rs(val)}</td>
-          <td>${stockBadge(p)}</td>
-          <td style="text-align:right;white-space:nowrap">
-            <button class="btn btn-ghost btn-sm" data-restock="${p.id}">+ Stock</button>
-            <button class="btn btn-ghost btn-sm" data-edit="${p.id}">Edit</button>
-            <button class="btn btn-ghost btn-sm" data-del="${p.id}" style="color:var(--red)">Del</button>
-          </td>
-        </tr>`;
-      }).join('');
+  // Helper to bind click events to generated buttons
+  function bindActions() {
     $$('[data-restock]').forEach(b=>b.onclick=()=>openRestockForm(b.dataset.restock));
     $$('[data-edit]').forEach(b=>b.onclick=()=>openProductForm(DB.products.find(x=>x.id===b.dataset.edit)));
     $$('[data-del]').forEach(b=>b.onclick=async()=>{
       const p = DB.products.find(x=>x.id===b.dataset.del);
       if(!confirmDlg('Delete "' + (p?.name||'') + '"?','Confirm Delete')) return;
       await sb.from('products').delete().eq('id', b.dataset.del);
-      await syncDB(); toast('Deleted','success'); renderTable();
+      await syncDB(); toast('Deleted','success'); renderView(); // re-render view after delete
     });
   }
 
-  ['p-search','p-company','p-cat','p-sort','p-filter'].forEach(id=>{ $('#'+id).oninput = renderTable; $('#'+id).onchange = renderTable; });
-  renderTable();
+  // Main Render Function for both List and Grid
+  function renderView(){
+    const arr = filtered();
+    const container = $('#product-view-container');
+    
+    // Toggle active state
+    if(window.prodViewMode === 'list') {
+      $('#view-list').classList.add('active');
+      $('#view-grid').classList.remove('active');
+    } else {
+      $('#view-grid').classList.add('active');
+      $('#view-list').classList.remove('active');
+    }
+
+    if(arr.length === 0) {
+      container.innerHTML = `<div class="card"><div class="empty"><div class="empty-icon">📦</div><h3>No products match</h3><p>Try adjusting your search or filters.</p></div></div>`;
+      return;
+    }
+
+    if(window.prodViewMode === 'list') {
+      // --- LIST VIEW ---
+      container.innerHTML = `<div class="card"><div class="tbl-wrap"><table>
+        <thead><tr><th>Product</th><th>Category</th><th>Unit</th><th style="text-align:right">Cost</th><th style="text-align:right">Stock</th><th style="text-align:right">Value</th><th>Status</th><th></th></tr></thead>
+        <tbody>${arr.map(p=>{
+          const d = productDisplay(p);
+          const val = (Number(p.stock)||0) * (Number(p.cost)||0);
+          const unitLabel = p.dual ? (p.primary_unit==='pack_unit'?p.pack_unit:p.base_unit) : p.unit;
+          const company = p.supplier_id ? DB.suppliers.find(s=>s.id===p.supplier_id) : null;
+          return `<tr>
+            <td>
+              <strong>${esc(p.name)}</strong>
+              ${p.dual?' <span class="chip chip-blue" style="font-size:9px">DUAL</span>':''}
+              ${p.is_gst ? ' <span class="chip chip-green" style="font-size:9px">GST</span>' : ' <span class="chip chip-gray" style="font-size:9px">NON-GST</span>'}
+              ${company ? `<div style="font-size:11px;color:var(--blue-600);margin-top:2px">🏢 ${esc(company.name)}</div>` : ''}
+            </td>
+            <td><span class="chip chip-gray">${esc(p.category||'—')}</span></td>
+            <td style="color:var(--text-2);font-size:12px">${esc(unitLabel||'—')}</td>
+            <td style="text-align:right">${rs(p.cost)}</td>
+            <td style="text-align:right;font-weight:600">${esc(d.stockLabel)}</td>
+            <td style="text-align:right;color:var(--text-2)">${rs(val)}</td>
+            <td>${stockBadge(p)}</td>
+            <td style="text-align:right;white-space:nowrap">
+              <button class="btn btn-ghost btn-sm" data-restock="${p.id}">+ Stock</button>
+              <button class="btn btn-ghost btn-sm" data-edit="${p.id}">Edit</button>
+              <button class="btn btn-ghost btn-sm" data-del="${p.id}" style="color:var(--red)">Del</button>
+            </td>
+          </tr>`;
+        }).join('')}</tbody>
+      </table></div></div>`;
+
+    } else {
+      // --- GRID VIEW ---
+      container.innerHTML = `<div class="product-grid">
+        ${arr.map(p=>{
+          const d = productDisplay(p);
+          const val = (Number(p.stock)||0) * (Number(p.cost)||0);
+          const company = p.supplier_id ? DB.suppliers.find(s=>s.id===p.supplier_id) : null;
+          
+          return `<div class="product-card">
+            <div class="product-card-header">
+              <div>
+                <div class="product-card-title">${esc(p.name)}</div>
+                <div class="product-card-meta">
+                  ${p.dual?'<span class="chip chip-blue" style="font-size:9px">DUAL</span>':''}
+                  ${p.is_gst ? '<span class="chip chip-green" style="font-size:9px">GST</span>' : '<span class="chip chip-gray" style="font-size:9px">NON-GST</span>'}
+                  ${company ? `<span style="color:var(--blue-600)">🏢 ${esc(company.name)}</span>` : ''}
+                </div>
+              </div>
+              ${stockBadge(p)}
+            </div>
+            
+            <div class="product-card-body">
+              <div>
+                <div class="pc-stat-label">Category</div>
+                <div class="pc-stat-value" style="font-size:12px;font-weight:500;color:var(--text-2)">${esc(p.category||'—')}</div>
+              </div>
+              <div>
+                <div class="pc-stat-label">Stock</div>
+                <div class="pc-stat-value">${esc(d.stockLabel)}</div>
+              </div>
+              <div>
+                <div class="pc-stat-label">Cost Price</div>
+                <div class="pc-stat-value">${rs(p.cost)}</div>
+              </div>
+              <div>
+                <div class="pc-stat-label">Total Value</div>
+                <div class="pc-stat-value" style="color:var(--blue-600)">${rs(val)}</div>
+              </div>
+            </div>
+
+            <div class="product-card-actions">
+              <button class="btn btn-ghost btn-sm" data-restock="${p.id}">+ Stock</button>
+              <button class="btn btn-ghost btn-sm" data-edit="${p.id}">Edit</button>
+              <button class="btn btn-ghost btn-sm" style="color:var(--red)" data-del="${p.id}">Del</button>
+            </div>
+          </div>`;
+        }).join('')}
+      </div>`;
+    }
+    
+    // Re-bind buttons for the newly rendered HTML
+    bindActions();
+  }
+
+  // Toggle button events
+  $('#view-list').onclick = () => { window.prodViewMode = 'list'; renderView(); };
+  $('#view-grid').onclick = () => { window.prodViewMode = 'grid'; renderView(); };
+
+  // Filter inputs
+  ['p-search','p-company','p-cat','p-sort','p-filter'].forEach(id=>{ $('#'+id).oninput = renderView; $('#'+id).onchange = renderView; });
+  
+  // Initial render
+  renderView();
   $('#add-prod').onclick = ()=> openProductForm();
 }
 
