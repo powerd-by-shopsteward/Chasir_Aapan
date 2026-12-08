@@ -1349,11 +1349,7 @@ function renderDashboard(content){
   DB.farmers.forEach(f => farmerDue += partyStats(f.id,'farmer').due);
   let retailerDue = 0;
   DB.retailers.forEach(r => retailerDue += partyStats(r.id,'retailer').due);
-
   const supDue = DB.suppliers.reduce((s,x)=>s+supplierTotals(x.id).total_due,0);
-
-  /* Live stock value (stock × cost) */
-  const stockValue = DB.products.reduce((s,p)=>s + (Number(p.stock)||0) * (Number(p.cost)||0), 0);
 
   const low = DB.products.filter(p=>isLowStock(p));
   const retailerCount = DB.retailers.length;
@@ -1363,7 +1359,7 @@ function renderDashboard(content){
   content.innerHTML = `
     <div class="page-head">
       <div><h1>Dashboard</h1><p>Welcome back, ${esc(SETTINGS.owner_name)}</p></div>
-            <div class="page-actions">
+      <div class="page-actions">
         <button class="btn btn-ghost" onclick="location.hash='#/reports'">📄 Reports</button>
         <button class="btn btn-ghost" onclick="location.hash='#/invoices'">View Invoices</button>
         <button class="btn btn-primary" onclick="location.hash='#/new-invoice/farmer'" style="box-shadow: 0 4px 12px rgba(37,99,235,0.35); transform: scale(1.02);">
@@ -1372,37 +1368,44 @@ function renderDashboard(content){
       </div>
     </div>
 
+    <!-- KPI CARDS (Gradient Colors & Clickable) -->
     <div class="grid-4" style="margin-bottom:20px">
-      <div class="kpi">
-        <div class="kpi-head"><div class="kpi-label">Total Sales</div><div class="kpi-icon" style="background:var(--blue-50);color:var(--blue-600)">💰</div></div>
+      
+      <!-- Card 1: Total Sales -->
+      <div class="kpi" style="background:#0f172a; color:#fff; border:none; cursor:pointer;" onclick="openDashModal('all_sales')">
+        <div class="kpi-head"><div class="kpi-label" style="color:#94a3b8">Total Sales</div><div class="kpi-icon" style="background:rgba(255,255,255,0.1);color:#fff">💰</div></div>
         <div class="kpi-value">${rs(totalSales)}</div>
-        <div class="kpi-trend">${inv.length} invoices • all time</div>
+        <div class="kpi-trend" style="color:#cbd5e1">${inv.length} invoices • all time</div>
       </div>
-      <div class="kpi">
-        <div class="kpi-head"><div class="kpi-label">Today's Sales</div><div class="kpi-icon" style="background:var(--green-bg);color:var(--green)">📈</div></div>
+
+      <!-- Card 2: Today's Sales -->
+      <div class="kpi" style="background:#1e3a8a; color:#fff; border:none; cursor:pointer;" onclick="openDashModal('today_sales')">
+        <div class="kpi-head"><div class="kpi-label" style="color:#bfdbfe">Today's Sales</div><div class="kpi-icon" style="background:rgba(255,255,255,0.1);color:#fff">📈</div></div>
         <div class="kpi-value">${rs(todaySales)}</div>
-        <div class="kpi-trend"><span class="trend-up">▲</span> today</div>
+        <div class="kpi-trend" style="color:#bfdbfe">▲ today</div>
       </div>
-      <div class="kpi">
-        <div class="kpi-head"><div class="kpi-label">Farmers Due</div><div class="kpi-icon" style="background:#dbeafe;color:#1d4ed8">👨‍🌾</div></div>
+
+      <!-- Card 3: Farmers Due -->
+      <div class="kpi" style="background:#2563eb; color:#fff; border:none; cursor:pointer;" onclick="openDashModal('farmer_due')">
+        <div class="kpi-head"><div class="kpi-label" style="color:#dbeafe">Farmers Due</div><div class="kpi-icon" style="background:rgba(255,255,255,0.15);color:#fff">👨‍🌾</div></div>
         <div class="kpi-value">${rs(farmerDue)}</div>
-        <div class="kpi-trend">receivable from farmers</div>
+        <div class="kpi-trend" style="color:#dbeafe">receivable from farmers</div>
       </div>
-      <div class="kpi">
-        <div class="kpi-head"><div class="kpi-label">Retailers Due</div><div class="kpi-icon" style="background:#fce7f3;color:#be185d">🏪</div></div>
+
+      <!-- Card 4: Retailers Due -->
+      <div class="kpi" style="background:#3b82f6; color:#fff; border:none; cursor:pointer;" onclick="openDashModal('retailer_due')">
+        <div class="kpi-head"><div class="kpi-label" style="color:#eff6ff">Retailers Due</div><div class="kpi-icon" style="background:rgba(255,255,255,0.2);color:#fff">🏪</div></div>
         <div class="kpi-value">${rs(retailerDue)}</div>
-        <div class="kpi-trend">receivable from retailers</div>
+        <div class="kpi-trend" style="color:#eff6ff">receivable from retailers</div>
       </div>
-      <div class="kpi">
-        <div class="kpi-head"><div class="kpi-label">Payable (Companies)</div><div class="kpi-icon" style="background:var(--amber-bg);color:var(--amber)">🏢</div></div>
+
+      <!-- Card 5: Payables -->
+      <div class="kpi" style="background:#60a5fa; color:#fff; border:none; cursor:pointer;" onclick="openDashModal('payables')">
+        <div class="kpi-head"><div class="kpi-label" style="color:#fff">Payables</div><div class="kpi-icon" style="background:rgba(255,255,255,0.25);color:#fff">🏢</div></div>
         <div class="kpi-value">${rs(supDue)}</div>
-        <div class="kpi-trend">to suppliers</div>
+        <div class="kpi-trend" style="color:#fff">to suppliers & companies</div>
       </div>
-      <div class="kpi">
-        <div class="kpi-head"><div class="kpi-label">Stock Value</div><div class="kpi-icon" style="background:var(--purple-bg);color:var(--purple)">📦</div></div>
-        <div class="kpi-value">${rs(stockValue)}</div>
-        <div class="kpi-trend">at cost price</div>
-      </div>
+
     </div>
 
     <div class="grid-2" style="margin-bottom:20px;align-items:stretch">
@@ -1497,6 +1500,100 @@ function renderDashboard(content){
       }
     }));
   }
+}
+
+/* ============================================================
+   DASHBOARD POPUP MODALS
+   ============================================================ */
+function openDashModal(type) {
+  let title = '';
+  let html = '';
+  const today = todayStr();
+
+  if (type === 'all_sales') {
+    title = 'All Invoices';
+    const invs = DB.invoices.sort((a,b) => txDate(b, 'invoice_date').localeCompare(txDate(a, 'invoice_date')));
+    html = `<table><thead><tr><th>Invoice</th><th>Date</th><th>Party</th><th style="text-align:right">Amount</th><th>Status</th></tr></thead><tbody>
+      ${invs.length ? invs.map(i => {
+        const p = i.party_type === 'retailer' ? DB.retailers.find(x=>x.id===i.party_id) : DB.farmers.find(x=>x.id===i.party_id);
+        return `<tr style="cursor:pointer;" onclick="closeModal(); location.hash='#/invoice/${i.id}'">
+          <td><strong style="color:var(--blue-600)">${esc(i.invoice_no)}</strong></td>
+          <td>${fmtDate(txDate(i, 'invoice_date'))}</td>
+          <td>${esc(p?.name || '—')}</td>
+          <td style="text-align:right; font-weight:600;">${rs(i.total)}</td>
+          <td>${Number(i.due) > 0 ? '<span class="chip chip-red">Due</span>' : '<span class="chip chip-green">Paid</span>'}</td>
+        </tr>`;
+      }).join('') : '<tr><td colspan="5" style="text-align:center">No invoices found</td></tr>'}
+    </tbody></table>`;
+  }
+  else if (type === 'today_sales') {
+    title = "Today's Invoices";
+    const invs = DB.invoices.filter(i => txDate(i, 'invoice_date') === today);
+    html = `<table><thead><tr><th>Invoice</th><th>Party</th><th style="text-align:right">Amount</th><th>Status</th></tr></thead><tbody>
+      ${invs.length ? invs.map(i => {
+        const p = i.party_type === 'retailer' ? DB.retailers.find(x=>x.id===i.party_id) : DB.farmers.find(x=>x.id===i.party_id);
+        return `<tr style="cursor:pointer;" onclick="closeModal(); location.hash='#/invoice/${i.id}'">
+          <td><strong style="color:var(--blue-600)">${esc(i.invoice_no)}</strong></td>
+          <td>${esc(p?.name || '—')}</td>
+          <td style="text-align:right; font-weight:600;">${rs(i.total)}</td>
+          <td>${Number(i.due) > 0 ? '<span class="chip chip-red">Due</span>' : '<span class="chip chip-green">Paid</span>'}</td>
+        </tr>`;
+      }).join('') : '<tr><td colspan="4" style="text-align:center">No invoices today</td></tr>'}
+    </tbody></table>`;
+  }
+  else if (type === 'farmer_due') {
+    title = 'Farmers with Due Amounts';
+    const farmers = DB.farmers.map(f => ({ ...f, stats: partyStats(f.id, 'farmer') })).filter(f => f.stats.due > 0).sort((a,b) => b.stats.due - a.stats.due);
+    html = `<table><thead><tr><th>Farmer</th><th>Phone</th><th style="text-align:right">Due Amount</th></tr></thead><tbody>
+      ${farmers.length ? farmers.map(f => `
+        <tr style="cursor:pointer;" onclick="closeModal(); location.hash='#/farmer/${f.id}'">
+          <td><strong style="color:var(--blue-600)">${esc(f.name)}</strong></td>
+          <td>${esc(f.phone || '—')}</td>
+          <td style="text-align:right; font-weight:600; color:var(--red);">${rs(f.stats.due)}</td>
+        </tr>
+      `).join('') : '<tr><td colspan="3" style="text-align:center">No farmers with due amounts</td></tr>'}
+    </tbody></table>`;
+  }
+  else if (type === 'retailer_due') {
+    title = 'Retailers with Due Amounts';
+    const retailers = DB.retailers.map(r => ({ ...r, stats: partyStats(r.id, 'retailer') })).filter(r => r.stats.due > 0).sort((a,b) => b.stats.due - a.stats.due);
+    html = `<table><thead><tr><th>Retailer</th><th>Phone</th><th style="text-align:right">Due Amount</th></tr></thead><tbody>
+      ${retailers.length ? retailers.map(r => `
+        <tr style="cursor:pointer;" onclick="closeModal(); location.hash='#/retailer/${r.id}'">
+          <td><strong style="color:var(--blue-600)">${esc(r.name)}</strong></td>
+          <td>${esc(r.phone || '—')}</td>
+          <td style="text-align:right; font-weight:600; color:var(--red);">${rs(r.stats.due)}</td>
+        </tr>
+      `).join('') : '<tr><td colspan="3" style="text-align:center">No retailers with due amounts</td></tr>'}
+    </tbody></table>`;
+  }
+  else if (type === 'payables') {
+    title = 'Payables to Companies & Suppliers';
+    const suppliers = DB.suppliers.map(s => ({ ...s, tot: supplierTotals(s.id) })).filter(s => s.tot.total_due > 0).sort((a,b) => b.tot.total_due - a.tot.total_due);
+    html = `<table><thead><tr><th>Name</th><th>Type</th><th>Phone</th><th style="text-align:right">Payable</th></tr></thead><tbody>
+      ${suppliers.length ? suppliers.map(s => `
+        <tr style="cursor:pointer;" onclick="closeModal(); location.hash='#/${s.type === 'supplier' ? 'supplier' : 'company'}/${s.id}'">
+          <td><strong style="color:var(--blue-600)">${esc(s.name)}</strong></td>
+          <td><span class="chip chip-gray">${s.type === 'supplier' ? 'Supplier' : 'Company'}</span></td>
+          <td>${esc(s.phone || '—')}</td>
+          <td style="text-align:right; font-weight:600; color:var(--red);">${rs(s.tot.total_due)}</td>
+        </tr>
+      `).join('') : '<tr><td colspan="4" style="text-align:center">No payables</td></tr>'}
+    </tbody></table>`;
+  }
+
+  openModal(`
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+      <h2 style="font-size:18px; font-weight:700; color:var(--text);">${title}</h2>
+      <button class="btn btn-ghost btn-sm" onclick="closeModal()">Close</button>
+    </div>
+    <div class="tbl-wrap" style="max-height: 60vh; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px;">
+      ${html}
+    </div>
+    <div style="margin-top:10px; font-size:11px; color:var(--text-3); text-align:center;">
+      Click on any row to view full details.
+    </div>
+  `);
 }
 /* ============================================================
    PART 11 — FARMERS MODULE (list + profile + new invoice + payment)
