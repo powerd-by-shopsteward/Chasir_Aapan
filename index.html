@@ -3435,7 +3435,7 @@ function openPurchaseBillForm(s, existing){
         ${searchSelectHTML('bf-prod-ss','Search product...')}
       </div>
 
-      <!-- NEW BULK GST BOX -->
+      <!-- BULK GST BOX -->
       <div id="bf-bulk-gst" style="display:${isGstEnabled?'flex':'none'}; align-items:center; gap:10px; background:#eff6ff; padding:10px; border-radius:8px; border:1px solid #bfdbfe;">
         <label style="font-size:13px; font-weight:600; color:var(--blue-700); margin:0;">Apply GST to all items:</label>
         <input type="number" id="bf-bulk-gst-rate" class="input" style="width:80px; padding:6px 8px;" placeholder="18">
@@ -3450,6 +3450,13 @@ function openPurchaseBillForm(s, existing){
         <div><label class="label">Paid now (₹)</label><input class="input" type="number" step="any" min="0" name="paid" value="${b.paid||0}"></div>
       </div>
 
+      <!-- MANUAL OVERALL GST BOX -->
+      <div id="bf-manual-gst-box" style="display:${isGstEnabled?'block':'none'}; background:#f8fafc; padding:12px; border-radius:8px; border:1px solid var(--border);">
+        <label class="label" style="color:var(--blue-700); font-weight:700;">Total GST Amount on Bill (₹)</label>
+        <input class="input" type="number" step="any" min="0" id="bf-total-gst" value="${b.gst_amount || 0}">
+        <p class="field-hint" style="margin-top:6px;">Auto-fills from item rows, or type manually if the dealer gave an overall GST amount.</p>
+      </div>
+
       <div><label class="label">Notes</label><input class="input" name="notes" value="${esc(b.notes||'')}"></div>
       <div id="bf-summary" style="background:#f8fafc;padding:12px;border-radius:10px;border:1px solid var(--border);font-size:13px"></div>
       
@@ -3462,10 +3469,13 @@ function openPurchaseBillForm(s, existing){
 
     const toggle = root.querySelector('#bf-gst-toggle');
     const bulkGstBox = root.querySelector('#bf-bulk-gst');
+    const manualGstBox = root.querySelector('#bf-manual-gst-box');
+    const manualGstInput = root.querySelector('#bf-total-gst');
     
     toggle.onchange = () => {
       isGstEnabled = toggle.checked;
       bulkGstBox.style.display = isGstEnabled ? 'flex' : 'none';
+      manualGstBox.style.display = isGstEnabled ? 'block' : 'none';
       renderBillLines();
     };
 
@@ -3480,6 +3490,11 @@ function openPurchaseBillForm(s, existing){
       });
       renderBillLines();
       toast('GST applied to all items', 'success');
+    };
+
+    // Manual GST Override
+    manualGstInput.oninput = () => {
+      updateBillSummary();
     };
 
     function addProductToBill(p) {
@@ -3554,6 +3569,12 @@ function openPurchaseBillForm(s, existing){
           const gstCell = box.querySelector(`[data-bill-gst="${i}"]`);
           if(gstCell) gstCell.textContent = rs(billLines[i].gst_amount);
           
+          // If user changes item GST, auto-update the manual total box
+          if (f === 'gst_rate') {
+            const sumGst = billLines.reduce((sum, l) => sum + (Number(l.gst_amount)||0), 0);
+            manualGstInput.value = sumGst > 0 ? sumGst : ''; 
+          }
+          
           updateBillSummary();
         };
       });
@@ -3583,7 +3604,10 @@ function openPurchaseBillForm(s, existing){
     function updateBillSummary(){
       const sub = billLines.reduce((sum,l)=>sum+(Number(l.total)||0), 0);
       const disc = Number(root.querySelector('#bf-disc').value)||0;
-      const totalGst = isGstEnabled ? billLines.reduce((sum,l)=>sum+(Number(l.gst_amount)||0), 0) : 0;
+      
+      // The total GST is exclusively pulled from the manual override box!
+      const totalGst = isGstEnabled ? (Number(manualGstInput.value) || 0) : 0;
+      
       const total = Math.max(0, sub - disc) + totalGst;
       
       const box = root.querySelector('#bf-summary');
@@ -3622,7 +3646,9 @@ function openPurchaseBillForm(s, existing){
       const fd = new FormData(e.target);
       const sub = billLines.reduce((s,l)=>s+(Number(l.total)||0), 0);
       const disc = Number(fd.get('discount'))||0;
-      const totalGst = isGstEnabled ? billLines.reduce((s,l)=>s+(Number(l.gst_amount)||0), 0) : 0;
+      
+      // Read total GST from the manual box on save
+      const totalGst = isGstEnabled ? (Number(manualGstInput.value) || 0) : 0;
       const total = Math.max(0, sub - disc) + totalGst;
       const paid = Number(fd.get('paid'))||0;
 
