@@ -986,9 +986,10 @@ function invoiceToOption(i){
 
 function productToOption(p){
   const d = productDisplay(p);
+  const badge = p.is_gst ? ' [GST]' : ' [NON-GST]';
   return {
     id: p.id,
-    label: p.name,
+    label: p.name + badge,
     sublabel: d.subline + '   Stock ' + d.stockLabel,
     searchText: (p.name + ' ' + (p.category||'') + ' ' + (p.unit||'') + ' ' + (p.base_unit||'') + ' ' + (p.pack_unit||'') + ' ' + (p.pack_size||'')).toLowerCase(),
     dueText: isLowStock(p) ? 'LOW STOCK' : '',
@@ -2508,7 +2509,9 @@ function renderProducts(content){
         const company = p.supplier_id ? DB.suppliers.find(s=>s.id===p.supplier_id) : null;
         return `<tr>
           <td>
-            <strong>${esc(p.name)}</strong>${p.dual?' <span class="chip chip-blue" style="font-size:9px">DUAL</span>':''}
+            <strong>${esc(p.name)}</strong>
+${p.dual?' <span class="chip chip-blue" style="font-size:9px">DUAL</span>':''}
+${p.is_gst ? ' <span class="chip chip-green" style="font-size:9px">GST</span>' : ' <span class="chip chip-gray" style="font-size:9px">NON-GST</span>'}
             ${company ? `<div style="font-size:11px;color:var(--blue-600);margin-top:2px">🏢 ${esc(company.name)}</div>` : ''}
           </td>
           <td><span class="chip chip-gray">${esc(p.category||'—')}</span></td>
@@ -2544,7 +2547,7 @@ function openProductForm(existing, prefill, onCreated){
     name:'', category:'', dual:false, unit:'kg',
     base_unit:'kg', pack_unit:'bag', pack_size:50,
     cost:0, selling_price:0, stock:0, low_stock_alert:5, primary_unit:'base_unit',
-    supplier_id:null
+    supplier_id:null, is_gst:false
   };
   const p = prefill ? Object.assign({}, base, prefill) : base;
   const catOptions = PRODUCT_CATS.map(c=>`<option value="${c}" ${p.category===c?'selected':''}>${c}</option>`).join('');
@@ -2557,6 +2560,7 @@ function openProductForm(existing, prefill, onCreated){
     <h2 style="font-size:16px;font-weight:600;margin-bottom:14px">${existing?'Edit Product':'New Product'}</h2>
     <form id="prf" style="display:flex;flex-direction:column;gap:12px">
       <div><label class="label">Name *</label><input class="input" name="name" required value="${esc(p.name)}" autofocus></div>
+      
       <div class="grid-2">
         <div><label class="label">Category</label>
           <select class="input" name="category"><option value="">— Select —</option>${catOptions}</select>
@@ -2568,11 +2572,20 @@ function openProductForm(existing, prefill, onCreated){
             ${_suppliers.length ? `<optgroup label="Suppliers">${_supplierOptions}</optgroup>` : ''}
           </select>
         </div>
+      </div>
+
+      <div class="grid-2">
         <div><label class="label">Dual Unit?</label>
           <select class="input" name="dual">
             <option value="no" ${!p.dual?'selected':''}>No — single unit</option>
             <option value="yes" ${p.dual?'selected':''}>Yes — loose + pack</option>
           </select>
+        </div>
+        <div style="display:flex; align-items:flex-end; padding-bottom:8px;">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;font-size:13px;color:var(--blue-700);">
+            <input type="checkbox" name="is_gst" ${p.is_gst?'checked':''} style="width:16px;height:16px;">
+            Is this a GST Product?
+          </label>
         </div>
       </div>
 
@@ -2605,7 +2618,6 @@ function openProductForm(existing, prefill, onCreated){
           <div><label class="label">Cost / base unit (₹)</label><input class="input" type="number" step="any" min="0" name="cost_base" id="cost_base_input" value="${p.cost||0}"></div>
           <div><label class="label">Cost / pack (₹) — auto syncs</label><input class="input" type="number" step="any" min="0" name="cost_pack" id="cost_pack_input" value="${(p.cost>0 && p.pack_size>0) ? (p.cost*p.pack_size).toFixed(2) : 0}"></div>
           
-          <!-- NEW FIELDS ADDED HERE -->
           <div><label class="label">Selling price / base unit (₹)</label><input class="input" type="number" step="any" min="0" name="selling_price" id="sp_base_input" value="${p.selling_price||0}"></div>
           <div><label class="label">Selling price / pack (₹) — auto syncs</label><input class="input" type="number" step="any" min="0" name="selling_price_pack" id="sp_pack_input" value="${(p.selling_price>0 && p.pack_size>0) ? (p.selling_price*p.pack_size).toFixed(2) : 0}"></div>
           
@@ -2646,7 +2658,6 @@ function openProductForm(existing, prefill, onCreated){
     };
     if(bu){ bu.onchange = upLbls; pu.onchange = upLbls; upLbls(); }
 
-    // Auto-sync Cost
     const cb = root.querySelector('#cost_base_input');
     const cp = root.querySelector('#cost_pack_input');
     const ps = root.querySelector('#pack_size_input');
@@ -2661,7 +2672,6 @@ function openProductForm(existing, prefill, onCreated){
       ps.addEventListener('input', syncCost);
     }
 
-    // Auto-sync Selling Price (NEW)
     const spBase = root.querySelector('#sp_base_input');
     const spPack = root.querySelector('#sp_pack_input');
     if(spBase && spPack && ps){
@@ -2678,13 +2688,22 @@ function openProductForm(existing, prefill, onCreated){
     root.querySelector('#prf').onsubmit = async e => {
       e.preventDefault();
       const fd = new FormData(e.target);
-      const isDual = fd.get('dual') === 'yes';
+      
       const name = (fd.get('name')||'').trim();
       if(!name){ toast('Enter product name','error'); return; }
-
+      
+      const isDual = fd.get('dual') === 'yes';
       const supplierId = fd.get('supplier_id') || null;
+      const isGst = fd.get('is_gst') === 'on';
 
-      let data;
+      let data = {
+        name: name,
+        category: fd.get('category')||'', 
+        dual: isDual,
+        supplier_id: supplierId,
+        is_gst: isGst
+      };
+
       if(isDual){
         const packSize = Number(fd.get('pack_size'))||1;
         const costPack = Number(fd.get('cost_pack'))||0;
@@ -2695,48 +2714,78 @@ function openProductForm(existing, prefill, onCreated){
         const spBase = Number(fd.get('selling_price'))||0;
         const finalSpBase = spPack > 0 ? (spPack / packSize) : spBase;
 
-        data = {
-          name, category: fd.get('category')||'', dual:true,
-          base_unit: fd.get('base_unit'),
-          pack_unit: fd.get('pack_unit'),
-          pack_size: packSize,
+        data = { ...data,
+          base_unit: fd.get('base_unit'), pack_unit: fd.get('pack_unit'), pack_size: packSize,
           cost: Math.round(finalCostBase * 10000)/10000,
-          selling_price: Math.round(finalSpBase * 10000)/10000, // Save base selling price
+          selling_price: Math.round(finalSpBase * 10000)/10000,
           stock: Number(fd.get('stock2'))||0,
           low_stock_alert: Number(fd.get('low2'))||0,
           primary_unit: fd.get('primary_unit')||'base_unit',
-          unit: null,
-          supplier_id: supplierId
+          unit: null
         };
       } else {
-        data = {
-          name, category: fd.get('category')||'', dual:false,
+        data = { ...data,
           unit: fd.get('unit'),
           cost: Number(fd.get('cost1'))||0,
           selling_price: Number(fd.get('selling_price1'))||0,
           stock: Number(fd.get('stock1'))||0,
           low_stock_alert: Number(fd.get('low1'))||0,
-          base_unit:null, pack_unit:null, pack_size:null,
-          primary_unit:'base_unit',
-          supplier_id: supplierId
+          base_unit:null, pack_unit:null, pack_size:null, primary_unit:'base_unit'
         };
       }
 
-      const btn = root.querySelector('#prf-save');
-      btn.disabled = true; btn.textContent = 'Saving...';
-      let res;
-      if(existing) res = await sb.from('products').update(data).eq('id', existing.id).select().single();
-      else res = await sb.from('products').insert(data).select().single();
-      if(res.error){
-        toast(res.error.message,'error');
-        btn.disabled = false; btn.textContent = existing?'Update':'Save';
+      async function saveToDB(payload) {
+        if(existing) return await sb.from('products').update(payload).eq('id', existing.id).select().single();
+        else return await sb.from('products').insert(payload).select().single();
+      }
+
+      if (existing) {
+        const btn = root.querySelector('#prf-save');
+        btn.disabled = true; btn.textContent = 'Updating...';
+        const res = await saveToDB(data);
+        if(res.error){ toast(res.error.message,'error'); btn.disabled = false; btn.textContent = 'Update'; return; }
+        await syncDB(); toast('Product updated','success'); closeModal(root); route();
         return;
       }
-      await syncDB();
-      toast(existing?'Updated':'Added','success');
-      closeModal(root);
-      if(onCreated) onCreated(res.data);
-      else route();
+
+      closeModal(root); 
+      
+      openModal(`
+        <div style="text-align:center; padding: 10px;">
+          <h2 style="font-size:18px; font-weight:700; margin-bottom:10px;">Create Dual Variants?</h2>
+          <p style="font-size:13px; color:var(--text-2); margin-bottom:20px; line-height:1.6;">
+            You are adding <b>"${esc(name)}"</b>.<br>
+            Since you often deal in both types, do you want to create a <b>GST</b> and <b>Non-GST</b> variant simultaneously?
+          </p>
+          <div style="display:flex; gap:10px; justify-content:center;">
+            <button class="btn btn-ghost" id="save-single" style="flex:1;">Save Normal</button>
+            <button class="btn btn-primary" id="save-dual" style="flex:1;">Save Both Variants</button>
+          </div>
+        </div>
+      `, promptRoot => {
+        
+        promptRoot.querySelector('#save-single').onclick = async () => {
+          const btn = promptRoot.querySelector('#save-single');
+          btn.textContent = 'Saving...'; btn.disabled = true;
+          const res = await saveToDB(data);
+          if(res.error){ toast(res.error.message,'error'); return; }
+          await syncDB(); toast('Product added','success'); closeModal(promptRoot); route();
+          if(onCreated) onCreated(res.data);
+        };
+
+        promptRoot.querySelector('#save-dual').onclick = async () => {
+          const btn = promptRoot.querySelector('#save-dual');
+          btn.textContent = 'Saving...'; btn.disabled = true;
+
+          const nonGstData = { ...data, name: name, is_gst: false };
+          await sb.from('products').insert(nonGstData);
+
+          const gstData = { ...data, name: name + ' (GST)', is_gst: true };
+          await sb.from('products').insert(gstData);
+
+          await syncDB(); toast('2 Variants created','success'); closeModal(promptRoot); route();
+        };
+      });
     };
   });
 }
