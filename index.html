@@ -6264,21 +6264,21 @@ window.BluetoothPrinter = (function(){
         }
       }
 
-                encoder.align('center');
-      // Made bigger (2,2) and removed the clip so it prints the full name
-      encoder.size(2, 2).bold(true);
+      encoder.align('center');
+      // Changed to size(1,2) (tall) to prevent wrapping to the next line
+      encoder.size(1, 2).bold(true);
       encoder.text(SETTINGS.shop_name || 'AgriDist').newline();
       encoder.size(1, 1).bold(false);
       
-      encoder.newline(1); // 👈 ADDED SPACE here to separate name from details
+      encoder.newline(1); // Space between shop name and details
 
-      if(SETTINGS.owner_name) encoder.text(clip(SETTINGS.owner_name, 30)).newline();
       if(SETTINGS.owner_name) encoder.text(clip(SETTINGS.owner_name, 30)).newline();
       if(SETTINGS.address)    encoder.text(clip(SETTINGS.address, 30)).newline();
       if(SETTINGS.phone)      encoder.text(clip('Ph: ' + SETTINGS.phone, 30)).newline();
-      if(SETTINGS.gst_enabled && SETTINGS.gst_number){
-        encoder.text(clip('GSTIN: ' + SETTINGS.gst_number, 30)).newline();
-      }
+      if(SETTINGS.license)    encoder.text(clip('Lic: ' + SETTINGS.license, 30)).newline();
+      if(SETTINGS.upi)        encoder.text(clip('UPI: ' + SETTINGS.upi, 30)).newline();
+      if(SETTINGS.gst_number) encoder.text(clip('GSTIN: ' + SETTINGS.gst_number, 30)).newline();
+      
       encoder.newline();
 
       encoder.align('left');
@@ -6306,9 +6306,10 @@ window.BluetoothPrinter = (function(){
       if(Number(inv.discount) > 0){
         encoder.text(padLine('Discount:', '-Rs.' + Number(inv.discount).toFixed(2))).newline();
       }
-     if(Number(inv.gst_amount) > 0){
-  encoder.text(padLine('GST:', 'Rs.' + Number(inv.gst_amount).toFixed(2))).newline();
-}
+      if(Number(inv.gst_amount) > 0){
+        encoder.text(padLine('GST:', 'Rs.' + Number(inv.gst_amount).toFixed(2))).newline();
+      }
+      
       encoder.bold(true);
       encoder.text(padLine('Total:', 'Rs.' + Number(inv.total).toFixed(2))).newline();
       encoder.bold(false);
@@ -6333,13 +6334,15 @@ window.BluetoothPrinter = (function(){
       }
       encoder.newline();
 
-                 encoder.align('center');
+      // Subtle Footer Branding
+      encoder.align('center');
       encoder.text('Thank you! Visit again').newline();
       encoder.newline(1); 
       
-      // Small, non-bold text for the branding
+      encoder.text('--------------------------------').newline(); // Subdued line
       encoder.size(1, 1).bold(false); 
       encoder.text('Powered by ShopSteward').newline();
+      encoder.text('--------------------------------').newline(); // Subdued line
       
       encoder.newline(2); // Space before cutting the paper
       encoder.cut();
