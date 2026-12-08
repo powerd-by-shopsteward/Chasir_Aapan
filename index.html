@@ -4487,6 +4487,7 @@ function renderInventory(content){
   let lowStockCount = 0;
   let outStockCount = 0;
   let categoryValues = {}; // For the chart
+  let categoryStats = {};  // For the bottom table
   let productValues = [];  // For Top 5 list
 
   DB.products.forEach(p => {
@@ -4503,9 +4504,16 @@ function renderInventory(content){
     if (isOutOfStock(p)) outStockCount++;
     else if (isLowStock(p)) lowStockCount++;
 
-    // Category breakdown (based on cost value)
     const cat = p.category || 'Uncategorized';
+
+    // Chart data
     categoryValues[cat] = (categoryValues[cat] || 0) + invVal;
+
+    // Table data
+    if(!categoryStats[cat]) categoryStats[cat] = { count: 0, qty: 0, value: 0 };
+    categoryStats[cat].count += 1;
+    categoryStats[cat].qty += stock;
+    categoryStats[cat].value += invVal;
 
     // Top products list
     if (invVal > 0) {
@@ -4515,6 +4523,9 @@ function renderInventory(content){
 
   const potentialProfit = totalSaleValue - totalInvestment;
   const top5 = productValues.sort((a,b) => b.value - a.value).slice(0, 5);
+
+  // Sort categories by value descending for the bottom table
+  const sortedCategories = Object.keys(categoryStats).sort((a, b) => categoryStats[b].value - categoryStats[a].value);
 
   // 2. Render HTML
   content.innerHTML = `
@@ -4527,7 +4538,6 @@ function renderInventory(content){
 
     <!-- KPI CARDS (Gradient Colors) -->
     <div class="grid-4" style="margin-bottom:20px">
-      
       <!-- Card 1: Matches Sidebar (Darkest) -->
       <div class="kpi" style="background:#0f172a; color:#fff; border:none;">
         <div class="kpi-head"><div class="kpi-label" style="color:#94a3b8">Total Investment (Cost)</div><div class="kpi-icon" style="background:rgba(255,255,255,0.1);color:#fff">💰</div></div>
@@ -4591,6 +4601,44 @@ function renderInventory(content){
             </table>
           </div>
         </div>
+      </div>
+    </div>
+
+    <!-- BOTTOM: CATEGORY SUMMARY TABLE -->
+    <div class="card">
+      <div class="card-title">Category Breakdown <small>Financial overview by category</small></div>
+      <div class="tbl-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Category</th>
+              <th style="text-align:center">Products</th>
+              <th style="text-align:right">Total Qty</th>
+              <th style="text-align:right">Investment Value</th>
+              <th style="width: 30%">Share of Total Value</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${sortedCategories.length ? sortedCategories.map(cat => {
+              const stats = categoryStats[cat];
+              const share = totalInvestment > 0 ? (stats.value / totalInvestment) * 100 : 0;
+              return `<tr>
+                <td><strong>${esc(cat)}</strong></td>
+                <td style="text-align:center"><span class="chip chip-gray">${stats.count}</span></td>
+                <td style="text-align:right; color:var(--text-2)">${fmtNum(stats.qty)}</td>
+                <td style="text-align:right; font-weight:600; color:var(--blue-700)">${rs(stats.value)}</td>
+                <td>
+                  <div style="display:flex; align-items:center; gap:10px;">
+                    <div style="flex:1; height:6px; background:#e2e8f0; border-radius:4px; overflow:hidden;">
+                      <div style="height:100%; width:${share}%; background:var(--blue-500); border-radius:4px;"></div>
+                    </div>
+                    <span style="font-size:11px; font-weight:600; color:var(--text-2); width:35px; text-align:right;">${share.toFixed(1)}%</span>
+                  </div>
+                </td>
+              </tr>`;
+            }).join('') : '<tr><td colspan="5" style="text-align:center; padding:20px; color:var(--text-3)">No data available</td></tr>'}
+          </tbody>
+        </table>
       </div>
     </div>
   `;
