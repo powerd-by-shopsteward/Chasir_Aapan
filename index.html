@@ -1095,6 +1095,7 @@ const NAV_LINKS = [
   { group:'Main', items:[
     {href:'#/', icon:'📊', label:'Dashboard'},
     {href:'#/analytics', icon:'📈', label:'Analytics'},
+    {href:'#/inventory', icon:'🏭', label:'Inventory'},
     {href:'#/shop-health', icon:'🏥', label:'Shop Health'}
   ]},
   { group:'Parties', items:[
@@ -4474,6 +4475,155 @@ function renderAnalytics(content){
     }));
   }
 }
+
+/* ============================================================
+   PART 20.5 — INVENTORY DASHBOARD
+   ============================================================ */
+function renderInventory(content){
+  // 1. Calculations
+  let totalProducts = DB.products.length;
+  let totalInvestment = 0;
+  let totalSaleValue = 0;
+  let lowStockCount = 0;
+  let outStockCount = 0;
+  let categoryValues = {}; // For the chart
+  let productValues = [];  // For Top 5 list
+
+  DB.products.forEach(p => {
+    const stock = Number(p.stock) || 0;
+    const cost = Number(p.cost) || 0;
+    const sell = Number(p.selling_price) || 0;
+    
+    const invVal = stock * cost;
+    const saleVal = stock * sell;
+
+    totalInvestment += invVal;
+    totalSaleValue += saleVal;
+
+    if (isOutOfStock(p)) outStockCount++;
+    else if (isLowStock(p)) lowStockCount++;
+
+    // Category breakdown (based on cost value)
+    const cat = p.category || 'Uncategorized';
+    categoryValues[cat] = (categoryValues[cat] || 0) + invVal;
+
+    // Top products list
+    if (invVal > 0) {
+      productValues.push({ name: p.name, stock: p.stock, unit: p.dual ? p.base_unit : p.unit, value: invVal });
+    }
+  });
+
+  const potentialProfit = totalSaleValue - totalInvestment;
+  const top5 = productValues.sort((a,b) => b.value - a.value).slice(0, 5);
+
+  // 2. Render HTML
+  content.innerHTML = `
+    <div class="page-head">
+      <div><h1>Inventory Overview</h1><p>Live snapshot of your warehouse</p></div>
+      <div class="page-actions">
+        <button class="btn btn-primary" onclick="location.hash='#/purchases'">+ New Purchase</button>
+      </div>
+    </div>
+
+    <!-- KPI CARDS (Gradient Colors) -->
+    <div class="grid-4" style="margin-bottom:20px">
+      
+      <!-- Card 1: Matches Sidebar (Darkest) -->
+      <div class="kpi" style="background:#0f172a; color:#fff; border:none;">
+        <div class="kpi-head"><div class="kpi-label" style="color:#94a3b8">Total Investment (Cost)</div><div class="kpi-icon" style="background:rgba(255,255,255,0.1);color:#fff">💰</div></div>
+        <div class="kpi-value">${rs(totalInvestment)}</div>
+        <div class="kpi-trend" style="color:#cbd5e1">Money tied up in stock</div>
+      </div>
+
+      <!-- Card 2: Lighter -->
+      <div class="kpi" style="background:#1e3a8a; color:#fff; border:none;">
+        <div class="kpi-head"><div class="kpi-label" style="color:#bfdbfe">Approx. Sale Value</div><div class="kpi-icon" style="background:rgba(255,255,255,0.1);color:#fff">🏷️</div></div>
+        <div class="kpi-value">${rs(totalSaleValue)}</div>
+        <div class="kpi-trend" style="color:#bfdbfe">If sold at full price</div>
+      </div>
+
+      <!-- Card 3: More Lighter -->
+      <div class="kpi" style="background:#2563eb; color:#fff; border:none;">
+        <div class="kpi-head"><div class="kpi-label" style="color:#dbeafe">Potential Profit</div><div class="kpi-icon" style="background:rgba(255,255,255,0.15);color:#fff">📈</div></div>
+        <div class="kpi-value">${rs(potentialProfit)}</div>
+        <div class="kpi-trend" style="color:#dbeafe">Expected margin on stock</div>
+      </div>
+
+      <!-- Card 4: More More Lighter -->
+      <div class="kpi" style="background:#3b82f6; color:#fff; border:none;">
+        <div class="kpi-head"><div class="kpi-label" style="color:#eff6ff">Total Products</div><div class="kpi-icon" style="background:rgba(255,255,255,0.2);color:#fff">📦</div></div>
+        <div class="kpi-value">${totalProducts}</div>
+        <div class="kpi-trend" style="color:#eff6ff">Unique SKUs in database</div>
+      </div>
+    </div>
+
+    <div class="grid-2" style="margin-bottom:20px; align-items:stretch">
+      <!-- CHART -->
+      <div class="card">
+        <div class="card-title">Stock Value by Category</div>
+        <div style="position:relative;height:280px"><canvas id="inv-chart"></canvas></div>
+      </div>
+
+      <!-- ALERTS & TOP 5 -->
+      <div style="display:flex; flex-direction:column; gap:16px;">
+        <div class="card" style="background:${lowStockCount > 0 || outStockCount > 0 ? '#fef2f2' : '#f0fdf4'}; border-color:${lowStockCount > 0 || outStockCount > 0 ? '#fecaca' : '#bbf7d0'};">
+          <div class="card-title" style="color:${lowStockCount > 0 || outStockCount > 0 ? '#b91c1c' : '#15803d'}; margin-bottom:8px;">Stock Alerts</div>
+          <div style="display:flex; gap:20px; font-size:14px; font-weight:600; color:#0f172a;">
+            <div>🔴 Out of Stock: ${outStockCount}</div>
+            <div>🟡 Low Stock: ${lowStockCount}</div>
+          </div>
+        </div>
+
+        <div class="card" style="flex:1;">
+          <div class="card-title">Top 5 Most Valuable Items</div>
+          <div class="tbl-wrap">
+            <table>
+              <thead><tr><th>Product</th><th style="text-align:right">Stock</th><th style="text-align:right">Value</th></tr></thead>
+              <tbody>
+                ${top5.length ? top5.map(p => `
+                  <tr>
+                    <td><strong>${esc(p.name)}</strong></td>
+                    <td style="text-align:right">${fmtNum(p.stock)} ${esc(p.unit||'')}</td>
+                    <td style="text-align:right; font-weight:600; color:var(--blue-600)">${rs(p.value)}</td>
+                  </tr>
+                `).join('') : '<tr><td colspan="3" style="text-align:center; padding:20px; color:var(--text-3)">No stock data available</td></tr>'}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  // 3. Render Chart
+  charts.forEach(c=>{ try{c.destroy();}catch(e){} });
+  charts = [];
+
+  const ctx = document.getElementById('inv-chart');
+  if (ctx && Object.keys(categoryValues).length > 0) {
+    charts.push(new Chart(ctx, {
+      type: 'doughnut',
+      data: {
+        labels: Object.keys(categoryValues),
+        datasets: [{
+          data: Object.values(categoryValues),
+          backgroundColor: ['#0f172a', '#1e3a8a', '#2563eb', '#3b82f6', '#60a5fa', '#93c5fd', '#cbd5e1'],
+          borderWidth: 0
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { position: 'right', labels: { font: { size: 11 }, usePointStyle: true, boxWidth: 8 } },
+          tooltip: { callbacks: { label: (c) => ` ${c.label}: ${rs(c.parsed)}` } }
+        },
+        cutout: '70%'
+      }
+    }));
+  }
+}
+     
 /* ============================================================
    PART 21 — PROFIT & LOSS (product-wise profitability)
    ============================================================ */
@@ -5713,6 +5863,9 @@ async function route(){
     }
     else if(hash === '#/analytics'){
       renderAnalytics(content);
+    }
+    else if(hash === '#/inventory'){
+      renderInventory(content);
     }
     else if(hash === '#/pnl'){
       renderPnL(content);
