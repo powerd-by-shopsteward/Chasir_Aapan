@@ -6334,15 +6334,13 @@ window.BluetoothPrinter = (function(){
       }
       encoder.newline();
 
-      // Subtle Footer Branding
+      // Subtle Footer Branding (No separation lines)
       encoder.align('center');
       encoder.text('Thank you! Visit again').newline();
       encoder.newline(1); 
       
-      encoder.text('--------------------------------').newline(); // Subdued line
       encoder.size(1, 1).bold(false); 
-      encoder.text('Powered by ShopSteward').newline();
-      encoder.text('--------------------------------').newline(); // Subdued line
+      encoder.text('www.shopsteward.in').newline();
       
       encoder.newline(2); // Space before cutting the paper
       encoder.cut();
