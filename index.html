@@ -403,14 +403,77 @@ tbody tr:hover td{background:#fafbfc}
 .mini-stat .lbl{font-size:11px;color:var(--text-2);font-weight:500;text-transform:uppercase;letter-spacing:.4px}
 .mini-stat .val{font-weight:700;margin-top:3px;font-size:15px}
 
-/* ---- Calculator ---- */
-.calc{position:fixed;bottom:24px;right:24px;background:#fff;border-radius:14px;padding:14px;box-shadow:0 20px 50px rgba(0,0,0,.15);width:280px;z-index:150;border:1px solid var(--border)}
-.calc-display{background:#f8fafc;padding:14px;border-radius:10px;text-align:right;font-family:ui-monospace,monospace;font-size:20px;margin-bottom:10px;overflow-x:auto;white-space:nowrap;border:1px solid var(--border)}
-.calc-keys{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
-.calc-keys button{padding:12px;border-radius:8px;background:#f8fafc;border:1px solid var(--border);cursor:pointer;font-weight:600;font-size:14px;transition:.1s}
-.calc-keys button:hover{background:#eff6ff;border-color:var(--blue-100)}
-.calc-keys button.op{background:var(--blue-600);color:#fff;border-color:var(--blue-600)}
-.calc-keys button.op:hover{background:var(--blue-700)}
+/* ---- Calculator (Matching App Theme) ---- */
+.calc{
+  position:fixed;
+  bottom:24px;
+  right:24px;
+  background:var(--card);
+  border-radius:16px;
+  padding:20px;
+  box-shadow:var(--shadow-md), 0 25px 50px -12px rgba(15,23,42,0.25);
+  width:320px; 
+  z-index:150;
+  border: 1px solid var(--border);
+}
+.calc-display{
+  background:var(--bg);
+  padding:16px 20px;
+  border-radius:12px;
+  text-align:right;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size:28px; 
+  font-weight:600;
+  margin-bottom:16px;
+  overflow-x:auto;
+  white-space:nowrap;
+  border:1px solid var(--border-2);
+  color: var(--text);
+  min-height: 66px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  box-shadow: inset 0 2px 4px rgba(0,0,0,0.02);
+}
+.calc-keys{
+  display:grid;
+  grid-template-columns:repeat(4,1fr);
+  gap:10px; 
+}
+.calc-keys button{
+  padding:16px 10px; 
+  border-radius:10px;
+  background:var(--card);
+  border:1px solid var(--border-2);
+  cursor:pointer;
+  font-weight:600;
+  font-size:18px; 
+  color: var(--text);
+  transition:.15s ease;
+  box-shadow: var(--shadow-sm);
+}
+.calc-keys button:hover{
+  background:var(--blue-50);
+  border-color:var(--blue-100);
+  color: var(--blue-700);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow);
+}
+.calc-keys button:active{
+  transform: translateY(1px);
+  box-shadow: none;
+}
+.calc-keys button.op{
+  background:var(--blue-600);
+  color:#fff;
+  border-color:var(--blue-600);
+  box-shadow: 0 2px 4px rgba(37,99,235,0.2);
+}
+.calc-keys button.op:hover{
+  background:var(--blue-700);
+  border-color:var(--blue-700);
+  box-shadow: 0 4px 8px rgba(37,99,235,0.3);
+}
 
 /* ---- Mobile ---- */
 .mobile-header{display:none;padding:12px 16px;background:#fff;border-bottom:1px solid var(--border);position:sticky;top:0;z-index:20;align-items:center;gap:12px}
@@ -1299,7 +1362,7 @@ function renderLayout(){
    PART 09 — CALCULATOR
    ============================================================ */
 let calcOpen = false;
-let activeCalcPush = null; // Holds the current calculator logic
+let activeCalcPush = null;
 
 function toggleCalc(){
   calcOpen = !calcOpen;
@@ -1314,9 +1377,9 @@ function toggleCalc(){
 
   const render = ()=>{
     root.innerHTML = `<div class="calc">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-        <span style="font-size:13px;font-weight:600">Calculator</span>
-        <button class="btn btn-ghost btn-sm" id="calc-close">✕</button>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+        <span style="font-size:14px;font-weight:700;color:var(--text)">Calculator</span>
+        <button class="btn btn-ghost btn-sm" id="calc-close" style="padding:4px 8px; border-radius:6px; color:var(--text-2)">✕</button>
       </div>
       <div class="calc-display">${val}</div>
       <div class="calc-keys">
@@ -1341,39 +1404,26 @@ function toggleCalc(){
     render();
   };
 
-  // Expose the push function so the global keyboard listener can use it
   activeCalcPush = push;
   render();
 }
 
 /* ---- Global Keyboard Listener for Calculator ---- */
 document.addEventListener('keydown', (e) => {
-  // 1. Only run if calculator is open
   if (!calcOpen || !activeCalcPush) return;
-
-  // 2. Don't hijack keyboard if user is typing in an input field or textarea
   const activeTag = document.activeElement.tagName;
   if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
 
   const key = e.key;
   let calcKey = null;
+  if (/^[0-9]$/.test(key)) calcKey = key;
+  else if (['+', '-', '*', '/', '.'].includes(key)) calcKey = key;
+  else if (key === 'Enter' || key === '=') calcKey = '=';
+  else if (key === 'Backspace') calcKey = '⌫';
+  else if (key.toLowerCase() === 'c' || key === 'Escape') calcKey = 'C';
 
-  // 3. Map keyboard keys to calculator keys
-  if (/^[0-9]$/.test(key)) {
-    calcKey = key;
-  } else if (['+', '-', '*', '/', '.'].includes(key)) {
-    calcKey = key;
-  } else if (key === 'Enter' || key === '=') {
-    calcKey = '=';
-  } else if (key === 'Backspace') {
-    calcKey = '⌫';
-  } else if (key.toLowerCase() === 'c' || key === 'Escape') {
-    calcKey = 'C';
-  }
-
-  // 4. If it's a valid calculator key, prevent default behavior and press it
   if (calcKey) {
-    e.preventDefault(); // Stops Backspace from navigating back, '/' from quick-finding, etc.
+    e.preventDefault(); 
     activeCalcPush(calcKey);
   }
 });
