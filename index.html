@@ -8424,6 +8424,23 @@ document.addEventListener('click', function(e) {
   setInterval(injectWaButtons, 800);
   window.addEventListener('hashchange', () => setTimeout(injectWaButtons, 100));
 })();
+
+/* ============================================================
+   KEYBOARD SHORTCUT: Ctrl + N for New Farmer Invoice
+   ============================================================ */
+document.addEventListener('keydown', function(e) {
+  // Check if Ctrl (Windows) or Cmd (Mac) is pressed along with 'N' or 'n'
+  if ((e.ctrlKey || e.metaKey) && (e.key === 'n' || e.key === 'N')) {
+    e.preventDefault(); // Stops the browser from opening a new tab/window
+
+    // Make sure the user is logged in before navigating
+    if (typeof SESSION !== 'undefined' && SESSION) {
+      location.hash = '#/new-invoice/farmer';
+      if (typeof toast !== 'undefined') toast('Shortcut: New Farmer Invoice', 'info');
+    }
+  }
+});
+               
 </script>
           <!-- ============================================================
      ANDROID MOBILE OPTIMIZATION BLOCK 
