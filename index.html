@@ -7649,11 +7649,11 @@ window.BluetoothPrinter = (function(){
       } else {
         SUB.loaded = true;
       }
-    } catch (e) {
+        } catch (e) {
       console.warn('[SUB] load failed:', e.message);
       SUB.loaded = true;
-      SUB.active = true;
-      SUB.expires_at = new Date(Date.now() + 365 * 86400000).toISOString();
+      SUB.active = false; // <--- MUST BE FALSE
+      SUB.expires_at = null;
     }
   };
 
