@@ -1297,11 +1297,17 @@ function renderLayout(){
    PART 09 — CALCULATOR
    ============================================================ */
 let calcOpen = false;
+let activeCalcPush = null; // Holds the current calculator logic
 
 function toggleCalc(){
   calcOpen = !calcOpen;
   const root = $('#calc-root');
-  if(!calcOpen){ root.innerHTML = ''; return; }
+  if(!calcOpen){ 
+    root.innerHTML = ''; 
+    activeCalcPush = null;
+    return; 
+  }
+  
   let val = '0';
 
   const render = ()=>{
@@ -1333,8 +1339,42 @@ function toggleCalc(){
     render();
   };
 
+  // Expose the push function so the global keyboard listener can use it
+  activeCalcPush = push;
   render();
 }
+
+/* ---- Global Keyboard Listener for Calculator ---- */
+document.addEventListener('keydown', (e) => {
+  // 1. Only run if calculator is open
+  if (!calcOpen || !activeCalcPush) return;
+
+  // 2. Don't hijack keyboard if user is typing in an input field or textarea
+  const activeTag = document.activeElement.tagName;
+  if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
+
+  const key = e.key;
+  let calcKey = null;
+
+  // 3. Map keyboard keys to calculator keys
+  if (/^[0-9]$/.test(key)) {
+    calcKey = key;
+  } else if (['+', '-', '*', '/', '.'].includes(key)) {
+    calcKey = key;
+  } else if (key === 'Enter' || key === '=') {
+    calcKey = '=';
+  } else if (key === 'Backspace') {
+    calcKey = '⌫';
+  } else if (key.toLowerCase() === 'c' || key === 'Escape') {
+    calcKey = 'C';
+  }
+
+  // 4. If it's a valid calculator key, prevent default behavior and press it
+  if (calcKey) {
+    e.preventDefault(); // Stops Backspace from navigating back, '/' from quick-finding, etc.
+    activeCalcPush(calcKey);
+  }
+});
 /* ============================================================
    PART 10 — DASHBOARD
    ============================================================ */
