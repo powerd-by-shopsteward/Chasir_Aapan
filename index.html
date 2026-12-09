@@ -6037,43 +6037,43 @@ window.USBPrinter = (function(){
 async function route(){
   const hash = location.hash || '#/';
 
-  /* Public portal links — not implemented (removed) */
   if(hash.startsWith('#/c/')){
     $('#app').innerHTML = '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;color:var(--text-2)">Link not available.</div>';
     return;
   }
 
-  /* Not logged in -> login screen */
   if(!SESSION){
     renderLogin();
     return;
   }
 
-  /* First load — fetch data (retry if last sync wasn't fully successful) */
   if(window.DB_SYNCED !== true){
     await syncDB();
   }
 
-  /* Render shell */
+  /* 🚨 WAIT FOR SUBSCRIPTION TO LOAD BEFORE ROUTING 🚨 */
+  if (typeof window.SUB !== 'undefined' && !window.SUB.loaded) {
+    if (typeof window.loadSubscription === 'function') {
+      await window.loadSubscription();
+    } else {
+      await new Promise(r => setTimeout(r, 150));
+      if (typeof window.loadSubscription === 'function') await window.loadSubscription();
+    }
+  }
+
   renderLayout();
   const content = $('#content');
   const t = $('#topbar-title');
   if(t) t.textContent = currentPageTitle();
 
-  /* ============================================================ */
-  /* 🚨 SUBSCRIPTION BLOCK: PREVENT ACCESS TO NEW INVOICE PAGE 🚨 */
-  /* ============================================================ */
-  // If the subscription is NOT active, and they are trying to go directly to the New Invoice page
+  /* 🚨 BLOCK NEW INVOICE PAGE IF EXPIRED 🚨 */
   if (!isSubActive() && hash.startsWith('#/new-invoice/')) {
-    location.hash = '#/'; // Send them back to the dashboard
+    location.hash = '#/'; 
     setTimeout(() => {
-      if (typeof openSubscriptionExpiredModal === 'function') {
-        openSubscriptionExpiredModal();
-      }
+      if (typeof openSubscriptionExpiredModal === 'function') openSubscriptionExpiredModal();
     }, 100);
     return; 
   }
-  /* ============================================================ */
 
   try{
     if(hash === '#/' || hash === ''){
@@ -6139,7 +6139,7 @@ async function route(){
     else if(hash === '#/reports'){
       renderReports(content);
     }
-     else if(hash === '#/gst-reports'){
+    else if(hash === '#/gst-reports'){
       renderGstReports(content);
     }
     else if(hash === '#/shop-health'){
@@ -7587,8 +7587,8 @@ window.BluetoothPrinter = (function(){
     if (!SUB.expires_at) return 0;
     return Math.max(0, Math.ceil((Date.now() - new Date(SUB.expires_at).getTime()) / 86400000));
   };
-  window.isSubActive = function () {
-    if (!SUB.loaded) return true;
+    window.isSubActive = function () {
+    if (!SUB.loaded) return true; // Prevents blocking before the check finishes
     if (!SUB.expires_at) return false;
     return SUB.active === true && new Date(SUB.expires_at).getTime() > Date.now();
   };
@@ -8048,19 +8048,10 @@ window.BluetoothPrinter = (function(){
     }
   }, true);
 
-  // Boot: wait for session, then load subscription
-  let tries = 0;
-  const wait = setInterval(async function () {
-    tries++;
-    if (tries > 60) { clearInterval(wait); return; }
-    if (typeof SESSION === 'undefined' || !SESSION) return;
-    clearInterval(wait);
-    await loadSubscription();
-    try { updateSubscriptionUI(); } catch (e) {}
-  }, 500);
+  
 })();
 </script>
-     <<script>
+     <script>
 /* ============================================================
    GLOBAL SEARCH LOGIC (Fixed)
    ============================================================ */
