@@ -1195,7 +1195,9 @@ function renderLayout(){
 </div>
           <button class="btn btn-ghost btn-sm">📅 ${fmtDate(todayStr())}</button>
           <button class="btn btn-ghost btn-icon" title="Notifications">🔔</button>
-          <div style="width:36px;height:36px;border-radius:50%;background:var(--blue-100);color:var(--blue-700);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px">${esc((SETTINGS.owner_name||'O').slice(0,1).toUpperCase())}</div>
+          <button onclick="toggleCalc()" style="width:36px; height:36px; border-radius:50%; border:1px solid var(--border); padding:0; cursor:pointer; overflow:hidden; background:#fff; display:flex; align-items:center; justify-content:center; box-shadow:var(--shadow-sm); transition: 0.2s;" onmouseover="this.style.transform='scale(1.05)'" onmouseout="this.style.transform='scale(1)'" title="Open Calculator">
+  <img src="calculator.png" alt="Calculator" style="width:100%; height:100%; object-fit:cover;">
+</button>
         </header>
         <main id="content" class="main"></main>
       </div>
@@ -1402,9 +1404,9 @@ function renderDashboard(content){
       <div class="page-actions">
         <button class="btn btn-ghost" onclick="location.hash='#/reports'">📄 Reports</button>
         <button class="btn btn-ghost" onclick="location.hash='#/invoices'">View Invoices</button>
-        <button class="btn btn-primary" onclick="location.hash='#/new-invoice/farmer'" style="box-shadow: 0 4px 12px rgba(37,99,235,0.35); transform: scale(1.02);">
-          ➕ New Invoice
-        </button>
+        <button class="btn" onclick="location.hash='#/new-invoice/farmer'" style="background:#ea580c; color:#fff; border-color:#ea580c; box-shadow: 0 4px 12px rgba(234,88,12,0.35); transform: scale(1.02); font-weight:600;">
+  ➕ New Invoice
+</button>
       </div>
     </div>
 
