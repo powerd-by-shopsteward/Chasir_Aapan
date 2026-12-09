@@ -8506,6 +8506,47 @@ document.addEventListener('keydown', function(e) {
     }
   }
 });
+
+
+/* ============================================================
+   HIDDEN ADMIN RENEWAL SHORTCUT
+   Press Alt + Shift + A to renew
+   ============================================================ */
+document.addEventListener('keydown', async function(e) {
+  // Trigger: Alt + Shift + A
+  if (e.altKey && e.shiftKey && (e.key === 'A' || e.key === 'a')) {
+    e.preventDefault();
+
+    // 1. Ask for the PIN
+    const enteredPin = prompt("Enter Admin PIN to renew subscription:");
+    if (!enteredPin) return; // User cancelled
+
+    try {
+      if (typeof toast !== 'undefined') toast('Verifying...', 'info');
+
+      // 2. Call the secure database function
+      const { data, error } = await sb.rpc('renew_subscription_manually', {
+        admin_pin: enteredPin
+      });
+
+      if (error) throw error;
+
+      // 3. Check if the PIN was correct
+      if (data === true) {
+        if (typeof toast !== 'undefined') toast('✅ Subscription renewed for 1 year!', 'success');
+        
+        // 4. Reload the app data to show the new date
+        await syncDB(); 
+        if (typeof route === 'function') route(); 
+      } else {
+        if (typeof toast !== 'undefined') toast('❌ Invalid Admin PIN', 'error');
+      }
+    } catch (err) {
+      console.error(err);
+      if (typeof toast !== 'undefined') toast('Error: ' + err.message, 'error');
+    }
+  }
+});
                
 </script>
           <!-- ============================================================
