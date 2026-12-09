@@ -6043,7 +6043,7 @@ async function route(){
     return;
   }
 
-  /* Not logged in   login screen */
+  /* Not logged in -> login screen */
   if(!SESSION){
     renderLogin();
     return;
@@ -6059,6 +6059,21 @@ async function route(){
   const content = $('#content');
   const t = $('#topbar-title');
   if(t) t.textContent = currentPageTitle();
+
+  /* ============================================================ */
+  /* 🚨 SUBSCRIPTION BLOCK: PREVENT ACCESS TO NEW INVOICE PAGE 🚨 */
+  /* ============================================================ */
+  // If the subscription is NOT active, and they are trying to go directly to the New Invoice page
+  if (!isSubActive() && hash.startsWith('#/new-invoice/')) {
+    location.hash = '#/'; // Send them back to the dashboard
+    setTimeout(() => {
+      if (typeof openSubscriptionExpiredModal === 'function') {
+        openSubscriptionExpiredModal();
+      }
+    }, 100);
+    return; 
+  }
+  /* ============================================================ */
 
   try{
     if(hash === '#/' || hash === ''){
