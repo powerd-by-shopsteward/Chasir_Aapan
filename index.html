@@ -6031,6 +6031,7 @@ window.USBPrinter = (function(){
 
   return { connect, rawPrint, printInvoice };
 })();
+
 /* ============================================================
    PART 27 — ROUTER
    ============================================================ */
@@ -6051,13 +6052,17 @@ async function route(){
     await syncDB();
   }
 
-  /* 🚨 WAIT FOR SUBSCRIPTION TO LOAD BEFORE ROUTING 🚨 */
+  /* 🚨 FIX: WAIT FOR THE SUBSCRIPTION MODULE TO BE DEFINED 🚨 */
+  let waitCount = 0;
+  while (typeof window.SUB === 'undefined' && waitCount < 20) {
+    await new Promise(r => setTimeout(r, 50));
+    waitCount++;
+  }
+
+  /* 🚨 FIX: WAIT FOR SUBSCRIPTION DATA TO LOAD FROM DATABASE 🚨 */
   if (typeof window.SUB !== 'undefined' && !window.SUB.loaded) {
     if (typeof window.loadSubscription === 'function') {
       await window.loadSubscription();
-    } else {
-      await new Promise(r => setTimeout(r, 150));
-      if (typeof window.loadSubscription === 'function') await window.loadSubscription();
     }
   }
 
@@ -6067,7 +6072,7 @@ async function route(){
   if(t) t.textContent = currentPageTitle();
 
   /* 🚨 BLOCK NEW INVOICE PAGE IF EXPIRED 🚨 */
-  if (!isSubActive() && hash.startsWith('#/new-invoice/')) {
+  if (typeof isSubActive === 'function' && !isSubActive() && hash.startsWith('#/new-invoice/')) {
     location.hash = '#/'; 
     setTimeout(() => {
       if (typeof openSubscriptionExpiredModal === 'function') openSubscriptionExpiredModal();
