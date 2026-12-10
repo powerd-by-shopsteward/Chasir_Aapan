@@ -718,38 +718,62 @@ function getSkeletonHTML() {
   `;
 }
 
-/* ---------- Count-Up Animation for Numbers ---------- */
+/* ---------- Count-Up Animation (Only on Data Change) ---------- */
+window.LAST_KPI_CACHE = window.LAST_KPI_CACHE || {};
+
 function animateNumbers() {
-  // Find all KPI values and mini-stat values
+  // Select all KPI values and mini-stat values
   const elements = document.querySelectorAll('.kpi-value, .mini-stat .val');
   
   elements.forEach(el => {
-    // Store the original text (e.g., "₹12,500.50")
     const originalText = el.innerText;
-    
-    // Extract numbers and commas
     const match = originalText.match(/[\d,.]+/);
     if (!match) return;
 
+    // Create a unique key for this number based on its label (e.g., "Total Sales")
+    const parentCard = el.closest('.kpi') || el.closest('.mini-stat');
+    const labelEl = parentCard ? parentCard.querySelector('.kpi-label, .lbl') : null;
+    const key = labelEl ? labelEl.innerText.trim() : null;
+
     const rawText = match[0];
     const targetNum = parseFloat(rawText.replace(/,/g, ''));
-    if (isNaN(targetNum) || targetNum === 0) return;
+    if (isNaN(targetNum)) return;
+
+    // CHECK CACHE: If the number hasn't changed, just render it normally (no animation)
+    if (key && window.LAST_KPI_CACHE[key] === originalText) {
+      el.innerText = originalText;
+      return; 
+    }
+
+    // Save the new value to the cache
+    if (key) {
+      window.LAST_KPI_CACHE[key] = originalText;
+    }
 
     const isCurrency = originalText.includes('₹');
     const hasDecimals = rawText.includes('.');
     const duration = 800; // Animation duration (800ms)
     
     let startTime = null;
+    
+    // Start animating from the previous cached number, or 0 if it's a new page load
+    let startNum = 0;
+    if (key && window.LAST_KPI_CACHE[key]) {
+      const prevMatch = window.LAST_KPI_CACHE[key].match(/[\d,.]+/);
+      if (prevMatch) startNum = parseFloat(prevMatch[0].replace(/,/g, ''));
+    }
 
     function step(timestamp) {
       if (!startTime) startTime = timestamp;
       const progress = Math.min((timestamp - startTime) / duration, 1);
       
-      // Easing function (easeOutCubic) for a smooth slow-down at the end
+      // Easing function for a smooth slow-down
       const easeProgress = 1 - Math.pow(1 - progress, 3);
-      const currentNum = targetNum * easeProgress;
+      
+      // Calculate current number smoothly between the start value and the new target value
+      const currentNum = startNum + (targetNum - startNum) * easeProgress;
 
-      // Format the number
+      // Format the number with commas and currency symbol
       if (isCurrency) {
         const parts = currentNum.toFixed(hasDecimals ? 2 : 0).split('.');
         el.innerText = '₹' + inr(Number(parts[0])) + (hasDecimals ? '.' + parts[1] : '');
@@ -760,13 +784,22 @@ function animateNumbers() {
       if (progress < 1) {
         window.requestAnimationFrame(step);
       } else {
-        // Snap to the exact original text when finished
         el.innerText = originalText; 
       }
     }
     
-    // Start with 0
-    el.innerText = isCurrency ? '₹0' : '0';
+    // Set the initial text to the old cached value (or 0) right before it starts animating up
+    if (startNum > 0) {
+       if (isCurrency) {
+          const parts = startNum.toFixed(hasDecimals ? 2 : 0).split('.');
+          el.innerText = '₹' + inr(Number(parts[0])) + (hasDecimals ? '.' + parts[1] : '');
+       } else {
+          el.innerText = startNum % 1 === 0 ? Math.round(startNum).toLocaleString('en-IN') : startNum.toFixed(1);
+       }
+    } else {
+       el.innerText = isCurrency ? '₹0' : '0';
+    }
+
     window.requestAnimationFrame(step);
   });
 }
