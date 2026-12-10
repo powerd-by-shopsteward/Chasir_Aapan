@@ -7752,33 +7752,6 @@ window.BluetoothPrinter = (function(){
       }
     }
 
-    /* 4. SHOP HEALTH */
-    if(hash === '#/shop-health' && !document.getElementById('btn-pdf-health')){
-      var head = content.querySelector('.page-head');
-      if(head){
-        var b4 = makeBtn('btn-pdf-health', 'Export PDF', function(){
-          var kpis = [];
-          var hero = document.getElementById('sh-hero');
-          if(hero){
-            var lines = hero.innerText.split('\n').map(function(x){return x.trim();}).filter(Boolean);
-            if(lines.length) kpis.push(['Result', clean(lines.join(' - '))]);
-          }
-          document.querySelectorAll('#sh-metrics .card').forEach(function(c){
-            var d = c.children;
-            if(d.length >= 2) kpis.push([clean(d[0].innerText.trim()), clean(d[1].innerText.trim())]);
-          });
-          window.PDFMaker.report({
-            title: 'Shop Health',
-            meta: 'Generated ' + new Date().toLocaleString('en-IN'),
-            kpis: kpis,
-            tables: [],
-            filename: 'Shop-Health-' + todayStr() + '.pdf'
-          });
-        });
-        head.appendChild(b4);
-      }
-    }
-
     /* 5. COMPANIES / SUPPLIERS LISTS */
     if((hash === '#/companies' || hash === '#/suppliers') && !document.getElementById('btn-pdf-vendors')){
       var isSup = hash === '#/suppliers';
