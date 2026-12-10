@@ -1400,6 +1400,12 @@ function renderLayout(){
 
   /* 🚨 CHECK IF LAYOUT ALREADY EXISTS 🚨 */
   if (document.getElementById('sidebar')) {
+
+ const brandTextEl = document.querySelector('.brand-text');
+    if (brandTextEl) {
+      brandTextEl.innerHTML = `${esc(SETTINGS.shop_name)}<small>AGRISTORE</small>`;
+    }
+       
     // 1. Update Desktop active states
     document.querySelectorAll('.nav a').forEach(a => {
       const href = a.getAttribute('href');
