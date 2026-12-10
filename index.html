@@ -6196,18 +6196,17 @@ async function route(){
     return;
   }
 
-  /* 1. ENSURE LAYOUT EXISTS & SHOW SKELETON IMMEDIATELY */
-  if (!document.getElementById('content')) {
-    renderLayout();
-  }
+  /* 1. RENDER LAYOUT (Updates the active sidebar tab instantly) */
+  renderLayout();
   
+  /* 2. SHOW SKELETON IN CONTENT AREA */
   let content = $('#content');
   if (content) content.innerHTML = getSkeletonHTML();
   
   const t = $('#topbar-title');
   if(t) t.textContent = currentPageTitle();
 
-  /* 2. WAIT FOR SUBSCRIPTION MODULE */
+  /* 3. WAIT FOR SUBSCRIPTION MODULE */
   let waitCount = 0;
   while (typeof window.SUB === 'undefined' && waitCount < 20) {
     await new Promise(r => setTimeout(r, 50));
@@ -6219,7 +6218,7 @@ async function route(){
     }
   }
 
-  /* 3. BLOCK NEW INVOICE PAGE IF EXPIRED */
+  /* 4. BLOCK NEW INVOICE PAGE IF EXPIRED */
   if (typeof isSubActive === 'function' && !isSubActive() && hash.startsWith('#/new-invoice/')) {
     location.hash = '#/'; 
     setTimeout(() => {
@@ -6228,26 +6227,27 @@ async function route(){
     return; 
   }
 
-  /* 4. FETCH DATA */
+  /* 5. FETCH DATA IN BACKGROUND */
   if(window.DB_SYNCED !== true){
     await syncDB();
-    if (!document.getElementById('content')) {
-      renderLayout();
-      content = $('#content');
-      if (content) content.innerHTML = getSkeletonHTML();
-    }
+    
+    // Refresh layout and skeleton in case syncDB threw an error
+    renderLayout();
+    content = $('#content');
+    if (content) content.innerHTML = getSkeletonHTML();
+    const newT = $('#topbar-title');
+    if(newT) newT.textContent = currentPageTitle();
   }
 
-  /* 5. RENDER ACTUAL CONTENT */
+  /* 6. RENDER ACTUAL CONTENT */
   content = $('#content'); 
   
-  // 👇 TRIGGER THE SMOOTH ANIMATION HERE 👇
+  // Trigger the smooth fade animation
   if(content) {
     content.classList.remove('fade-in-content');
-    void content.offsetWidth; // Forces the browser to recognize the class removal
+    void content.offsetWidth; 
     content.classList.add('fade-in-content');
   }
-  // 👆 ------------------------------ 👆
 
   try{
     if(hash === '#/' || hash === ''){
@@ -6329,7 +6329,7 @@ async function route(){
       renderDashboard(content);
     }
 
-    /* 6. TRIGGER COUNT-UP ANIMATION */
+    /* 7. TRIGGER COUNT-UP ANIMATION */
     setTimeout(animateNumbers, 50);
 
   }catch(err){
@@ -6814,16 +6814,18 @@ window.addEventListener('hashchange', route);
     };
   }
 
-  window.route = function() {
+   window.route = function() {
     if (location.hash === '#/margin' && typeof SESSION !== 'undefined' && SESSION) {
       try {
-        window.renderLayout();
+        window.renderLayout(); // Updates the sidebar to highlight Margin
         var content = document.getElementById('content');
-        if (content) renderMargin(content);
+        if (content) {
+           content.innerHTML = getSkeletonHTML(); // Shows the skeleton
+           setTimeout(() => renderMargin(content), 50); // Loads Margin with a slight delay to show the animation
+        }
         return Promise.resolve();
       } catch (e) {
         console.error('margin route', e);
-        toast('Margin error: ' + e.message, 'error');
         return Promise.resolve();
       }
     }
