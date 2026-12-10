@@ -5646,7 +5646,7 @@ function renderGstReports(content){
 }
      
 /* ============================================================
-   PART 23 — SHOP HEALTH (single-page business snapshot)
+   PART 23 — SHOP HEALTH (Net Worth + Profit/Loss)
    ============================================================ */
 function renderShopHealth(content){
   const today = todayStr();
@@ -5657,25 +5657,35 @@ function renderShopHealth(content){
   let customTo = '';
 
   content.innerHTML = `
-    <div class="page-head"><div><h1>Shop Health</h1><p>Complete business snapshot</p></div></div>
+    <div class="page-head"><div><h1>Shop Health</h1><p>Business Net Worth & Profitability</p></div></div>
 
+    <!-- Live Net Worth Hero -->
+    <div class="card" id="sh-hero" style="text-align:center;padding:32px;margin-bottom:16px"></div>
+    
+    <!-- Live Assets & Liabilities Grid -->
+    <div class="card-title" style="margin-top:24px; font-size:16px;">Live Assets & Liabilities</div>
+    <div class="grid-3" id="sh-metrics-live" style="margin-bottom:24px"></div>
+
+    <!-- Profit & Loss Section -->
     <div class="card" style="margin-bottom:16px">
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px" id="sh-range">
-        <button class="btn btn-sm btn-primary" data-r="all">All Time</button>
-        <button class="btn btn-sm btn-ghost" data-r="today">Today</button>
-        <button class="btn btn-sm btn-ghost" data-r="month">This Month</button>
-        <button class="btn btn-sm btn-ghost" data-r="year">This Year</button>
-        <button class="btn btn-sm btn-ghost" data-r="custom">Custom</button>
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+        <div class="card-title" style="margin:0; font-size:16px;">Profit & Loss</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap" id="sh-range">
+          <button class="btn btn-sm btn-primary" data-r="all">All Time</button>
+          <button class="btn btn-sm btn-ghost" data-r="today">Today</button>
+          <button class="btn btn-sm btn-ghost" data-r="month">This Month</button>
+          <button class="btn btn-sm btn-ghost" data-r="year">This Year</button>
+          <button class="btn btn-sm btn-ghost" data-r="custom">Custom</button>
+        </div>
       </div>
-      <div id="sh-custom" style="display:none;gap:8px;flex-wrap:wrap;align-items:end">
+      <div id="sh-custom" style="display:none;gap:8px;flex-wrap:wrap;align-items:end;margin-top:12px">
         <div><label class="label">From</label><input class="input" type="date" id="sh-from"></div>
         <div><label class="label">To</label><input class="input" type="date" id="sh-to"></div>
         <div><label class="label">&nbsp;</label><button class="btn btn-primary btn-sm" id="sh-apply">Apply</button></div>
       </div>
     </div>
-
-    <div class="card" id="sh-hero" style="text-align:center;padding:32px;margin-bottom:16px"></div>
-    <div class="grid-3" id="sh-metrics" style="margin-bottom:16px"></div>
+    
+    <div class="grid-3" id="sh-metrics-pl" style="margin-bottom:16px"></div>
   `;
 
   /* ---------- Helpers ---------- */
@@ -5687,15 +5697,32 @@ function renderShopHealth(content){
     return { from: '0000-01-01', to: '9999-12-31' };
   }
 
-  function metrics(from, to){
-    /* Sales */
+  function calculateLiveNetWorth() {
+    // 1. Assets
+    let stockValue = 0;
+    DB.products.forEach(p=> stockValue += (Number(p.stock)||0) * (Number(p.cost)||0));
+
+    let partyDue = 0;
+    DB.farmers.forEach(f=> partyDue += partyStats(f.id,'farmer').due);
+    DB.retailers.forEach(r=> partyDue += partyStats(r.id,'retailer').due);
+
+    // 2. Liabilities
+    let supplierDue = 0;
+    DB.suppliers.forEach(s=> supplierDue += supplierTotals(s.id).total_due);
+
+    // 3. Net Worth
+    const netWorth = (stockValue + partyDue) - supplierDue;
+
+    return { stockValue, partyDue, supplierDue, netWorth };
+  }
+
+  function calculatePL(from, to){
     const invs = DB.invoices.filter(i=>{
       const d = txDate(i,'invoice_date');
       return d >= from && d <= to;
     });
     const grossSales = invs.reduce((s,i)=>s+Number(i.total||0),0);
 
-    /* Returns */
     const returns = DB.returns.filter(r=>{
       const d = txDate(r,'return_date');
       return d >= from && d <= to;
@@ -5704,78 +5731,100 @@ function renderShopHealth(content){
 
     const netSales = grossSales - totalReturns;
 
-    /* Purchases */
-    const bills = DB.supplier_invoices.filter(b=>{
-      const d = txDate(b,'bill_date');
-      return d >= from && d <= to;
+    let totalCogs = 0;
+    invs.forEach(inv => {
+      const items = DB.invoice_items.filter(x => x.invoice_id === inv.id);
+      items.forEach(it => {
+        const p = DB.products.find(x => x.id === it.product_id);
+        if(p) totalCogs += (lineDeductBaseQty(it) * Number(p.cost || 0));
+      });
     });
-    const totalPurchases = bills.reduce((s,b)=>s+Number(b.total||0),0);
 
-    /* Expenses */
     const exps = DB.expenses.filter(e=>{
       const d = txDate(e,'expense_date');
       return d >= from && d <= to;
     });
     const totalExpenses = exps.reduce((s,e)=>s+Number(e.amount||0),0);
 
-    /* Party due (live — not date-filtered) */
-    let partyDue = 0;
-    DB.farmers.forEach(f=> partyDue += partyStats(f.id,'farmer').due);
-    DB.retailers.forEach(r=> partyDue += partyStats(r.id,'retailer').due);
-
-    /* Company payable (live) */
-    let supplierDue = 0;
-    DB.suppliers.forEach(s=> supplierDue += supplierTotals(s.id).total_due);
-
-    /* Stock value (live) */
-    let stockValue = 0;
-    DB.products.forEach(p=> stockValue += (Number(p.stock)||0) * (Number(p.cost)||0));
-
-    /* Profit */
-    const profit = netSales - totalPurchases + stockValue - totalExpenses - supplierDue;
+    const profit = (netSales - totalCogs) - totalExpenses;
     const margin = netSales > 0 ? (profit/netSales)*100 : 0;
 
-    return {
-      grossSales, totalReturns, netSales,
-      totalPurchases, partyDue, supplierDue,
-      stockValue, totalExpenses, profit, margin,
-      invoiceCount: invs.length
-    };
+    return { netSales, totalCogs, totalExpenses, profit, margin, invoiceCount: invs.length };
   }
 
   /* ---------- Render ---------- */
   function render(){
-    const { from, to } = range();
-    const m = metrics(from, to);
-
-    const isP = m.profit >= 0;
-    const color = isP ? 'var(--green)' : 'var(--red)';
-    const bg    = isP ? '#f0fdf4' : '#fef2f2';
-    const border= isP ? '#bbf7d0' : '#fecaca';
+    // 1. Render Live Net Worth
+    const live = calculateLiveNetWorth();
+    const isPositive = live.netWorth >= 0;
+    const color = isPositive ? 'var(--blue-700)' : 'var(--red)';
+    const bg    = isPositive ? '#eff6ff' : '#fef2f2';
+    const border= isPositive ? '#bfdbfe' : '#fecaca';
 
     $('#sh-hero').style.background = bg;
     $('#sh-hero').style.borderColor = border;
     $('#sh-hero').innerHTML = `
-      <div style="font-size:11px;color:${color};font-weight:700;letter-spacing:1.5px">${isP ? 'IN PROFIT' : 'IN LOSS'}</div>
-      <div style="font-size:40px;font-weight:800;color:${color};margin:8px 0;line-height:1.1">${rs(Math.abs(m.profit))}</div>
-      <div style="font-size:14px;color:var(--text-2)">Margin: <b style="color:${color}">${m.margin.toFixed(1)}%</b>   ${m.invoiceCount} invoice${m.invoiceCount===1?'':'s'}</div>
+      <div style="font-size:12px;color:${color};font-weight:700;letter-spacing:1.5px;text-transform:uppercase;">Current Business Net Worth</div>
+      <div style="font-size:44px;font-weight:800;color:${color};margin:8px 0;line-height:1.1">${rs(live.netWorth)}</div>
+      <div style="font-size:13px;color:var(--text-2);max-width:600px;margin:0 auto;">
+        This is the total value of your shop right now. It is calculated as:<br>
+        <strong>(Stock Value + Party Due) - Company Payable</strong>
+      </div>
     `;
 
-    const cards = [
-      { lbl:'Net Sales',            txt: rs(m.netSales),       col:'var(--green)' },
-      { lbl:'Purchases',            txt: rs(m.totalPurchases), col:'var(--amber)' },
-      { lbl:'Party Due',            txt: rs(m.partyDue),       col:'var(--blue-600)' },
-      { lbl:'Company Payable',      txt: rs(m.supplierDue),    col:'var(--red)' },
-      { lbl:'Stock Value (cost)',   txt: rs(m.stockValue),     col:'var(--purple)' },
-      { lbl:'Expenses',             txt: rs(m.totalExpenses),  col:'#f97316' }
-    ];
-
-    $('#sh-metrics').innerHTML = cards.map(c=>`
-      <div class="card" style="border-left:4px solid ${c.col}">
-        <div style="font-size:11px;color:var(--text-2);font-weight:600;text-transform:uppercase;letter-spacing:.4px">${c.lbl}</div>
-        <div style="font-size:20px;font-weight:700;color:${c.col};margin-top:5px">${c.txt}</div>
+    $('#sh-metrics-live').innerHTML = `
+      <div class="card" style="border-left:4px solid var(--green)">
+        <div style="font-size:11px;color:var(--text-2);font-weight:600;text-transform:uppercase;">Stock Value (Asset)</div>
+        <div style="font-size:20px;font-weight:700;color:var(--green);margin-top:5px">${rs(live.stockValue)}</div>
+        <div style="font-size:11px;color:var(--text-3);margin-top:4px">Money invested in inventory</div>
       </div>
-    `).join('');
+      <div class="card" style="border-left:4px solid var(--blue-600)">
+        <div style="font-size:11px;color:var(--text-2);font-weight:600;text-transform:uppercase;">Party Due (Asset)</div>
+        <div style="font-size:20px;font-weight:700;color:var(--blue-600);margin-top:5px">${rs(live.partyDue)}</div>
+        <div style="font-size:11px;color:var(--text-3);margin-top:4px">Money owed to you by customers</div>
+      </div>
+      <div class="card" style="border-left:4px solid var(--red)">
+        <div style="font-size:11px;color:var(--text-2);font-weight:600;text-transform:uppercase;">Company Payable (Liability)</div>
+        <div style="font-size:20px;font-weight:700;color:var(--red);margin-top:5px">${rs(live.supplierDue)}</div>
+        <div style="font-size:11px;color:var(--text-3);margin-top:4px">Money you owe to suppliers</div>
+      </div>
+    `;
+
+    // 2. Render Profit & Loss
+    const { from, to } = range();
+    const pl = calculatePL(from, to);
+    const isProfit = pl.profit >= 0;
+    const plColor = isProfit ? 'var(--green)' : 'var(--red)';
+
+    $('#sh-metrics-pl').innerHTML = `
+      <div class="card" style="border-left:4px solid var(--green)">
+        <div style="font-size:11px;color:var(--text-2);font-weight:600;text-transform:uppercase;">Net Sales</div>
+        <div style="font-size:20px;font-weight:700;color:var(--green);margin-top:5px">${rs(pl.netSales)}</div>
+        <div style="font-size:11px;color:var(--text-3);margin-top:4px">${pl.invoiceCount} invoices generated</div>
+      </div>
+      <div class="card" style="border-left:4px solid #c79a28">
+        <div style="font-size:11px;color:var(--text-2);font-weight:600;text-transform:uppercase;">Cost of Goods Sold</div>
+        <div style="font-size:20px;font-weight:700;color:#c79a28;margin-top:5px">${rs(pl.totalCogs)}</div>
+        <div style="font-size:11px;color:var(--text-3);margin-top:4px">Cost of the items you sold</div>
+      </div>
+      <div class="card" style="border-left:4px solid #f97316">
+        <div style="font-size:11px;color:var(--text-2);font-weight:600;text-transform:uppercase;">Expenses</div>
+        <div style="font-size:20px;font-weight:700;color:#f97316;margin-top:5px">${rs(pl.totalExpenses)}</div>
+        <div style="font-size:11px;color:var(--text-3);margin-top:4px">Rent, electricity, etc.</div>
+      </div>
+      <div class="card" style="border-left:4px solid ${plColor}; grid-column: span 3; background: #f8fafc;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <div>
+            <div style="font-size:12px;color:var(--text-2);font-weight:600;text-transform:uppercase;">Net Profit for selected period</div>
+            <div style="font-size:24px;font-weight:800;color:${plColor};margin-top:5px">${rs(pl.profit)}</div>
+          </div>
+          <div style="text-align:right;">
+            <div style="font-size:12px;color:var(--text-2);font-weight:600;text-transform:uppercase;">Net Margin</div>
+            <div style="font-size:24px;font-weight:800;color:${plColor};margin-top:5px">${pl.margin.toFixed(1)}%</div>
+          </div>
+        </div>
+      </div>
+    `;
   }
 
   /* ---------- Events ---------- */
