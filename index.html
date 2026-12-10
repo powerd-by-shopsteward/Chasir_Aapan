@@ -110,6 +110,37 @@ tbody tr:hover td{background:#fafbfc}
 .nav a{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:8px;color:#94a3b8;font-size:13px;font-weight:500;transition:.12s;text-decoration:none}
 .nav a:hover{background:rgba(255, 255, 255, 0.05);color:#ffffff;text-decoration:none}
 .nav a.active{background:var(--blue-600);color:#ffffff;font-weight:600}
+     /* ---- Sliding Nav Pill ---- */
+.sidebar { position: relative; }
+
+.nav-pill {
+  position: absolute;
+  background: var(--blue-600);
+  border-radius: 8px;
+  z-index: 0;
+  transition: top 0.35s cubic-bezier(0.16, 1, 0.3, 1), 
+              left 0.35s cubic-bezier(0.16, 1, 0.3, 1), 
+              width 0.35s cubic-bezier(0.16, 1, 0.3, 1), 
+              height 0.35s cubic-bezier(0.16, 1, 0.3, 1),
+              opacity 0.2s ease;
+  pointer-events: none; /* Lets clicks pass through to the links */
+  opacity: 0; /* Hidden until positioned */
+}
+
+/* Update existing .nav a to work with the pill */
+.nav a {
+  position: relative;
+  z-index: 1; 
+  transition: color 0.2s ease, padding-left 0.2s ease;
+}
+.nav a:hover {
+  background: rgba(255, 255, 255, 0.05); /* Keep hover effect */
+}
+.nav a.active {
+  background: transparent !important; /* The pill handles the background now */
+  color: #ffffff !important;
+  font-weight: 600;
+}
 .nav a .icon{font-size:15px;width:18px;text-align:center}
 .main-wrap{flex:1;min-width:0;display:flex;flex-direction:column}
 .topbar{height:64px;background:#fff;border-bottom:1px solid transparent;box-shadow:0 1px 10px rgba(0,0,0,0.03);display:flex;align-items:center;gap:14px;padding:0 24px;position:sticky;top:0;z-index:20}
@@ -1367,6 +1398,32 @@ function currentPageTitle(){
 function renderLayout(){
   const hash = location.hash || '#/';
 
+  /* 🚨 CHECK IF LAYOUT ALREADY EXISTS 🚨 */
+  if (document.getElementById('sidebar')) {
+    // 1. Update Desktop active states
+    document.querySelectorAll('.nav a').forEach(a => {
+      const href = a.getAttribute('href');
+      const active = hash === href || (href !== '#/' && hash.startsWith(href));
+      a.classList.toggle('active', active);
+    });
+    
+    // 2. Update Mobile active states
+    document.querySelectorAll('#mobile-nav a').forEach(a => {
+      const href = a.getAttribute('href');
+      const active = hash === href || (href !== '#/' && hash.startsWith(href));
+      a.classList.toggle('active', active);
+    });
+    
+    // 3. Update topbar title
+    const t = document.getElementById('topbar-title');
+    if(t) t.textContent = currentPageTitle();
+    
+    // 4. Move the sliding pill to the new active tab
+    requestAnimationFrame(moveNavPill);
+    return; // Exit function early, no need to re-render everything
+  }
+
+  /* --- IF LAYOUT DOESN'T EXIST, RENDER IT FOR THE FIRST TIME --- */
   const sidebarHTML = NAV_LINKS.map(g => `
     <div class="nav-group">
       <div class="nav-group-title">${g.group}</div>
@@ -1395,6 +1452,7 @@ function renderLayout(){
   $('#app').innerHTML = `
     <div class="layout">
       <aside class="sidebar" id="sidebar">
+      <div class="nav-pill" id="nav-pill"></div>
         <div class="brand">
           <div class="brand-logo">${logoHtml(36)}</div>
           <div class="brand-text">${esc(SETTINGS.shop_name)}<small>AGRISTORE</small></div>
@@ -1443,6 +1501,38 @@ function renderLayout(){
   };
 }
 
+function moveNavPill() {
+  const pill = document.getElementById('nav-pill');
+  const activeLink = document.querySelector('.nav a.active');
+  
+  if (!pill || !activeLink) {
+    if(pill) pill.style.opacity = '0';
+    return;
+  }
+  
+  const sidebar = document.getElementById('sidebar');
+  const linkRect = activeLink.getBoundingClientRect();
+  const sidebarRect = sidebar.getBoundingClientRect();
+  
+  // Calculate position relative to the scrollable sidebar
+  const top = linkRect.top - sidebarRect.top + sidebar.scrollTop;
+  const left = linkRect.left - sidebarRect.left;
+  
+  pill.style.opacity = '1';
+  pill.style.top = top + 'px';
+  pill.style.left = left + 'px';
+  pill.style.width = linkRect.width + 'px';
+  pill.style.height = linkRect.height + 'px';
+}
+
+// Make sure the pill moves if the user scrolls the sidebar
+document.addEventListener('DOMContentLoaded', () => {
+  const sidebar = document.getElementById('sidebar');
+  if (sidebar) {
+    sidebar.addEventListener('scroll', moveNavPill);
+  }
+});
+     
   /* --- Global Search Logic --- */
   const searchInput = $('#global-search-input');
   const searchDropdown = $('#global-search-dropdown');
