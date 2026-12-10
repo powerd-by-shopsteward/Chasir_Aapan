@@ -97,8 +97,8 @@ tbody tr:last-child td{border-bottom:0}
 tbody tr:hover td{background:#fafbfc}
 
 /* ---- Layout (Premium Dark Sidebar) ---- */
-.layout{display:flex;min-height:100vh}
-.sidebar{width:240px;background:#0f172a;border-right:1px solid #1e293b;position:sticky;top:0;height:100vh;overflow-y:auto;flex-shrink:0;display:flex;flex-direction:column;padding:16px 12px}
+.layout{display:flex;height:100vh;overflow:hidden;} /* 🚨 Changed to fixed height & hidden page scroll */
+.sidebar{width:240px;background:#0f172a;border-right:1px solid #1e293b;height:100vh;overflow-y:auto;flex-shrink:0;display:flex;flex-direction:column;padding:16px 12px} /* 🚨 Removed position:sticky */
 .brand{display:flex;align-items:center;gap:10px;padding:6px 10px 18px;border-bottom:1px solid #1e293b;margin-bottom:12px}
 .brand-logo{width:36px;height:36px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:22px;background:var(--blue-600);color:#fff;border-radius:10px}
 .brand-logo img{width:100%;height:100%;object-fit:contain;border-radius:10px}
@@ -142,7 +142,7 @@ tbody tr:hover td{background:#fafbfc}
   font-weight: 600;
 }
 .nav a .icon{font-size:15px;width:18px;text-align:center}
-.main-wrap{flex:1;min-width:0;display:flex;flex-direction:column}
+.main-wrap{flex:1;min-width:0;display:flex;flex-direction:column;height:100vh;overflow-y:auto;} /* 🚨 Added fixed height and internal scrollbar here */
 .topbar{height:64px;background:#fff;border-bottom:1px solid transparent;box-shadow:0 1px 10px rgba(0,0,0,0.03);display:flex;align-items:center;gap:14px;padding:0 24px;position:sticky;top:0;z-index:20}
 .topbar-title{font-size:16px;font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .topbar-search{flex:1;max-width:320px;position:relative}
