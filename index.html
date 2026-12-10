@@ -696,8 +696,14 @@ tbody tr:hover td{background:#fafbfc}
    ============================================================ */
 const SUPABASE_URL = 'https://mpkjprhrlpaviqznnnct.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_l5ElsZj9k0EFvlS3N8uYGw_0WEEoZHe';
-const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+  auth: {
+    storage: window.sessionStorage, // 👈 This forces logout when browser is closed
+    autoRefreshToken: true,
+    persistSession: true,
+    detectSessionInUrl: true
+  }
+});
 const BASE_UNITS = ['kg','gram','ton','quintal','ml','lit','piece'];
 const PACK_UNITS = ['bottle','bag','pack','box','sack','pouch','sachet','tin','tube','can','jar','dozen','piece'];
 const SUP_CATS = ['Fertilizer','Pesticide','Seed','Equipment','Other'];
@@ -1116,9 +1122,45 @@ async function saveSettings(){
 }
 
 async function initAuth(){
+  // 1. Check 48-Hour Limit BEFORE loading session
+  const loginTime = localStorage.getItem('agridist_login_time');
+  if (loginTime) {
+    const hoursSinceLogin = (Date.now() - Number(loginTime)) / (1000 * 60 * 60);
+    if (hoursSinceLogin >= 48) {
+      await sb.auth.signOut();
+      localStorage.removeItem('agridist_login_time');
+    }
+  }
+
+  // 2. Get Session
   const { data:{ session } } = await sb.auth.getSession();
   SESSION = session;
-  sb.auth.onAuthStateChange((_e,s)=>{ SESSION = s; });
+
+  // 3. Record time if session exists but timer is missing
+  if (SESSION && !localStorage.getItem('agridist_login_time')) {
+     localStorage.setItem('agridist_login_time', Date.now().toString());
+  }
+
+  sb.auth.onAuthStateChange((event, s)=>{
+    SESSION = s;
+    if (event === 'SIGNED_IN') {
+      localStorage.setItem('agridist_login_time', Date.now().toString());
+    } else if (event === 'SIGNED_OUT') {
+      localStorage.removeItem('agridist_login_time');
+    }
+  });
+
+  // 4. Start a timer to check every minute if the 48 hours are up
+  setInterval(async () => {
+    const time = localStorage.getItem('agridist_login_time');
+    if (time && SESSION) {
+      const hours = (Date.now() - Number(time)) / (1000 * 60 * 60);
+      if (hours >= 48) {
+        toast('Session expired after 48 hours. Please log in again.', 'info');
+        await logout();
+      }
+    }
+  }, 60000); // 60000ms = 1 minute
 }
 
 async function login(email,password){
@@ -1126,10 +1168,14 @@ async function login(email,password){
   if(error) throw error;
   const { data:{ session } } = await sb.auth.getSession();
   SESSION = session;
+  
+  // Save the exact time they logged in
+  localStorage.setItem('agridist_login_time', Date.now().toString()); 
 }
 
 async function logout(){
   await sb.auth.signOut();
+  localStorage.removeItem('agridist_login_time'); // Clear the timer
   SESSION = null;
   location.hash = '#/';
   route();
