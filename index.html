@@ -6171,34 +6171,30 @@ async function route(){
     return;
   }
 
-  if(window.DB_SYNCED !== true){
-    await syncDB();
+  /* 1. ENSURE LAYOUT EXISTS & SHOW SKELETON IMMEDIATELY */
+  if (!document.getElementById('content')) {
+    renderLayout();
   }
+  
+  let content = $('#content');
+  if (content) content.innerHTML = getSkeletonHTML();
+  
+  const t = $('#topbar-title');
+  if(t) t.textContent = currentPageTitle();
 
-  /* 🚨 FIX: WAIT FOR THE SUBSCRIPTION MODULE TO BE DEFINED 🚨 */
+  /* 2. WAIT FOR SUBSCRIPTION MODULE */
   let waitCount = 0;
   while (typeof window.SUB === 'undefined' && waitCount < 20) {
     await new Promise(r => setTimeout(r, 50));
     waitCount++;
   }
-
-  /* 🚨 FIX: WAIT FOR SUBSCRIPTION DATA TO LOAD FROM DATABASE 🚨 */
   if (typeof window.SUB !== 'undefined' && !window.SUB.loaded) {
     if (typeof window.loadSubscription === 'function') {
       await window.loadSubscription();
     }
   }
 
-  renderLayout();
-  const content = $('#content');
-  
-  /* 🚨 1. INJECT SKELETON LOADING IMMEDIATELY 🚨 */
-  if (content) content.innerHTML = getSkeletonHTML();
-
-  const t = $('#topbar-title');
-  if(t) t.textContent = currentPageTitle();
-
-  /* 🚨 BLOCK NEW INVOICE PAGE IF EXPIRED 🚨 */
+  /* 3. BLOCK NEW INVOICE PAGE IF EXPIRED */
   if (typeof isSubActive === 'function' && !isSubActive() && hash.startsWith('#/new-invoice/')) {
     location.hash = '#/'; 
     setTimeout(() => {
@@ -6207,6 +6203,23 @@ async function route(){
     return; 
   }
 
+  /* 4. FETCH DATA (The user is looking at the skeleton while this happens) */
+  if(window.DB_SYNCED !== true){
+    await syncDB();
+    
+    // Re-verify layout exists (in case syncDB threw an error and cleared the screen)
+    if (!document.getElementById('content')) {
+      renderLayout();
+      content = $('#content');
+      if (content) content.innerHTML = getSkeletonHTML();
+      const newT = $('#topbar-title');
+      if(newT) newT.textContent = currentPageTitle();
+    }
+  }
+
+  /* 5. RENDER ACTUAL CONTENT */
+  content = $('#content'); // Re-grab the latest DOM element
+  
   try{
     if(hash === '#/' || hash === ''){
       renderDashboard(content);
@@ -6287,7 +6300,7 @@ async function route(){
       renderDashboard(content);
     }
 
-    /* 🚨 2. TRIGGER THE COUNT-UP ANIMATION 🚨 */
+    /* 6. TRIGGER COUNT-UP ANIMATION */
     setTimeout(animateNumbers, 50);
 
   }catch(err){
@@ -6302,13 +6315,26 @@ window.addEventListener('hashchange', route);
    ============================================================ */
 (async ()=>{
   applyFavicon();
+  
+  // Show a minimal, quick spinner just while checking if you are logged in
   $('#app').innerHTML = '<div class="loading"><div class="spinner"></div><div>Connecting...</div></div>';
+  
   try{
     await initAuth();
-    if(SESSION) await syncDB();
+    
+    if(SESSION) {
+      // 1. Render the layout IMMEDIATELY so the sidebar and topbar appear
+      renderLayout();
+      
+      // 2. Put the shimmering skeleton in the content area
+      const content = $('#content');
+      if (content) content.innerHTML = getSkeletonHTML();
+    }
   }catch(e){
     console.error('boot error', e);
   }
+  
+  // 3. Now call route, which will fetch the data and replace the skeleton
   await route();
 })();
 
