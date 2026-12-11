@@ -1534,6 +1534,13 @@ function renderLayout(){
     if (brandTextEl) {
       brandTextEl.innerHTML = `${esc(SETTINGS.shop_name)}<small>AGRISTORE</small>`;
     }
+
+const avatarEl = document.querySelector('.util-avatar');
+    if (avatarEl) {
+      avatarEl.innerHTML = SETTINGS.logo 
+        ? `<img src="${SETTINGS.logo}" style="width:100%; height:100%; object-fit:cover;">` 
+        : `${esc((SETTINGS.owner_name||'O').slice(0,1).toUpperCase())}`;
+    }
        
     // 1. Update Desktop active states
     document.querySelectorAll('.nav a').forEach(a => {
