@@ -219,18 +219,38 @@ tbody tr:hover td{background:#fafbfc}
   margin: 0 auto;
 }
 
-/* Mobile adjustment for floating tools */
+/* Mobile adjustment for top utilities */
 @media (max-width: 900px) {
   .top-utilities {
-    position: fixed;
-    top: 60px;
-    right: 16px;
-    left: 16px;
-    justify-content: space-between;
+    position: relative; /* Stops it from floating over content */
+    top: auto;
+    right: auto;
+    left: auto;
+    display: flex;
+    margin-bottom: 16px;
+    width: 100%;
+    gap: 8px;
   }
-  .top-search-wrap { flex: 1; width: auto; }
-  .util-btn.date-btn, .util-avatar { display: none; }
-  .main { padding-top: 60px; }
+  .top-search-wrap { 
+    flex: 1; 
+    width: auto; 
+  }
+  .util-btn.date-btn, .util-avatar { 
+    display: none; 
+  }
+  
+  /* Fix the calculator button on mobile */
+  .top-utilities .util-btn {
+    flex-shrink: 0;
+    width: 42px;
+    padding: 0;
+  }
+  
+  /* Fix the main padding so cards don't hide behind bottom nav */
+  .main { 
+    padding-top: 16px; /* Remove the huge top padding */
+    padding-bottom: 100px; /* Ensure space above mobile nav */
+  }
 }
 .page-head{display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;margin-bottom:20px}
 .page-head h1{font-size:22px;font-weight:700;margin-bottom:2px}
