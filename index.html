@@ -1569,6 +1569,11 @@ function renderLayout(){
     }
     // 👆 ------------------------------------------ 👆
 
+ const mobileTitleEl = document.getElementById('mobile-header-title');
+    if (mobileTitleEl) {
+      mobileTitleEl.textContent = SETTINGS.shop_name;
+    }
+       
     // 2. Update the Top-Right Avatar Logo dynamically
     const avatarEl = document.querySelector('.util-avatar');
     if (avatarEl) {
@@ -1638,9 +1643,9 @@ function renderLayout(){
       </aside>
       <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
       <div class="main-wrap">
-        <div class="mobile-header">
+               <div class="mobile-header">
           <button class="hamburger" id="btn-hamburger">☰</button>
-          <div style="flex:1;font-weight:600">${esc(SETTINGS.shop_name)}</div>
+          <div id="mobile-header-title" style="flex:1;font-weight:600">${esc(SETTINGS.shop_name)}</div>
           <button id="btn-calc-m" class="btn btn-ghost btn-sm">🧮</button>
         </div>
       <div class="top-utilities">
