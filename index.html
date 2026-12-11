@@ -2572,7 +2572,7 @@ function renderNewInvoice(content, partyType, preselectPartyId){
   content.innerHTML = `
     <a href="#/${isRetailer?'retailers':'farmers'}" style="color:var(--text-2);font-size:13px">← Back</a>
     <div class="page-head" style="margin-top:8px">
-      <div><h1>New Invoice — ${partyLabel}</h1><p>Add items, enter the selling price manually</p></div>
+      <div><h1>New Invoice — ${partyLabel}</h1><p>Add items, enter the final selling price</p></div>
     </div>
     <div class="card" style="display:flex;flex-direction:column;gap:16px">
       ${dateTimeFieldHTML(null,'','Invoice Date')}
@@ -2594,14 +2594,6 @@ function renderNewInvoice(content, partyType, preselectPartyId){
         <label class="label">Add Item</label>
         ${searchSelectHTML('ni-prod-ss','Type product name...')}
       </div>
-
-      <!-- NEW BULK GST BOX -->
-      <div id="ni-bulk-gst" style="display:none; align-items:center; gap:10px; background:#eff6ff; padding:10px; border-radius:8px; border:1px solid #bfdbfe;">
-        <label style="font-size:13px; font-weight:600; color:var(--blue-700); margin:0;">Apply GST to all items:</label>
-        <input type="number" id="ni-bulk-gst-rate" class="input" style="width:80px; padding:6px 8px;" placeholder="18">
-        <span style="font-weight:600; color:var(--blue-700);">%</span>
-        <button type="button" id="ni-apply-bulk-gst" class="btn btn-sm btn-primary" style="padding:6px 12px;">Apply to All</button>
-      </div>
       
       <div id="ni-lines"></div>
 
@@ -2622,25 +2614,9 @@ function renderNewInvoice(content, partyType, preselectPartyId){
   `;
 
   const gstToggle = $('#ni-gst-toggle');
-  const bulkGstBox = $('#ni-bulk-gst');
-  
   gstToggle.onchange = () => {
     isGstEnabled = gstToggle.checked;
-    bulkGstBox.style.display = isGstEnabled ? 'flex' : 'none';
     renderLines();
-  };
-
-  // Bulk Apply Logic
-  $('#ni-apply-bulk-gst').onclick = () => {
-    const rate = Number($('#ni-bulk-gst-rate').value);
-    if (isNaN(rate) || rate < 0) { toast('Enter a valid GST %', 'error'); return; }
-    
-    lines.forEach(l => {
-      l.gst_rate = rate;
-      l.gst_amount = l.total * (rate / 100);
-    });
-    renderLines();
-    toast('GST applied to all items', 'success');
   };
 
   const partySS = $('#ni-party-ss');
@@ -2675,13 +2651,15 @@ function renderNewInvoice(content, partyType, preselectPartyId){
         product_id:p.id, product_name:p.name, dual:true,
         base_unit:p.base_unit, pack_unit:p.pack_unit, pack_size:packSize,
         base_price: basePrice, unit:primaryUnit, qty:1, price: price, total: price,
-        gst_rate: 0, gst_amount: 0
+        gst_rate: p.is_gst ? Number(p.gst_rate) : 0, 
+        gst_amount: 0
       });
     } else {
       lines.push({
         product_id:p.id, product_name:p.name, dual:false,
         base_price: basePrice, unit:p.unit, qty:1, price: basePrice, total: basePrice,
-        gst_rate: 0, gst_amount: 0
+        gst_rate: p.is_gst ? Number(p.gst_rate) : 0, 
+        gst_amount: 0
       });
     }
     renderLines();
@@ -2694,7 +2672,7 @@ function renderNewInvoice(content, partyType, preselectPartyId){
     } else {
       box.innerHTML = `<div class="tbl-wrap"><table>
         <thead><tr>
-          <th style="width:30%">Item</th><th>Qty</th><th>Unit</th><th style="text-align:right">Price ₹</th>
+          <th style="width:30%">Item</th><th>Qty</th><th>Unit</th><th style="text-align:right">Sell Price (Incl.) ₹</th>
           ${isGstEnabled ? '<th style="text-align:center;width:70px;">GST %</th><th style="text-align:right">GST ₹</th>' : ''}
           <th style="text-align:right">Total</th><th></th>
         </tr></thead>
@@ -2734,8 +2712,15 @@ function renderNewInvoice(content, partyType, preselectPartyId){
         }
         
         lines[i].total = lines[i].qty * lines[i].price;
-        lines[i].gst_amount = lines[i].total * (lines[i].gst_rate / 100);
         
+        // Reverse Calculate GST (Price is Inclusive)
+        if (isGstEnabled && lines[i].gst_rate > 0) {
+          const baseAmt = lines[i].total / (1 + (lines[i].gst_rate / 100));
+          lines[i].gst_amount = lines[i].total - baseAmt;
+        } else {
+          lines[i].gst_amount = 0;
+        }
+
         const totalCell = box.querySelector(`[data-line-total="${i}"]`);
         if(totalCell) totalCell.textContent = rs(lines[i].total);
         
@@ -2756,7 +2741,13 @@ function renderNewInvoice(content, partyType, preselectPartyId){
         line.price = Math.round(line.price * 100) / 100;
         line.unit = newUnit;
         line.total = line.qty * line.price;
-        line.gst_amount = line.total * (line.gst_rate / 100);
+        
+        if (isGstEnabled && line.gst_rate > 0) {
+          const baseAmt = line.total / (1 + (line.gst_rate / 100));
+          line.gst_amount = line.total - baseAmt;
+        } else {
+          line.gst_amount = 0;
+        }
         renderLines();
       });
       
@@ -2771,15 +2762,18 @@ function renderNewInvoice(content, partyType, preselectPartyId){
     const totalGst = isGstEnabled ? lines.reduce((s,l)=>s + (Number(l.gst_amount)||0), 0) : 0;
     
     const afterDisc = Math.max(0, sub - disc);
-    const total = afterDisc + totalGst;
+    
+    // Since prices are inclusive, the base is Total - GST
+    const baseTotal = afterDisc - totalGst; 
+    
     const paid = Number($('#ni-paid').value)||0;
-    const due = Math.max(0, total - paid);
+    const due = Math.max(0, afterDisc - paid);
     
     $('#ni-summary').innerHTML = `
-      <div>Subtotal: <b>${rs(sub)}</b></div>
+      <div>Subtotal (Excl. GST): <b>${rs(baseTotal)}</b></div>
       ${disc>0?`<div>Discount: <b style="color:var(--red)">− ${rs(disc)}</b></div>`:''}
       ${isGstEnabled ? `<div>Total GST: <b style="color:var(--blue-600)">${rs(totalGst)}</b></div>` : ''}
-      <div>Total: <b style="color:var(--blue-700);font-size:15px">${rs(total)}</b></div>
+      <div>Total (Incl. GST): <b style="color:var(--blue-700);font-size:15px">${rs(afterDisc)}</b></div>
       <div>Paid: <b style="color:var(--green)">${rs(paid)}</b></div>
       <div>Due: <b style="color:${due>0?'var(--red)':'var(--green)'}">${rs(due)}</b></div>
     `;
@@ -2790,6 +2784,7 @@ function renderNewInvoice(content, partyType, preselectPartyId){
   renderLines();
 
   async function saveInvoice(){
+    // ... (Keep existing validation) ...
     if(!lines.length){ toast('Add at least one item','error'); return null; }
     for(const l of lines){
       if(!(Number(l.qty) > 0)){ toast('Qty must be > 0 for ' + l.product_name,'error'); return null; }
@@ -2808,16 +2803,17 @@ function renderNewInvoice(content, partyType, preselectPartyId){
     const totalGst = isGstEnabled ? lines.reduce((s,l)=>s+(Number(l.gst_amount)||0), 0) : 0;
     
     const afterDisc = Math.max(0, sub - disc);
-    const total = afterDisc + totalGst;
-    const due = Math.max(0, total - paid);
+    const baseTotal = afterDisc - totalGst; // For DB storage, we usually save the grand total
+    const due = Math.max(0, afterDisc - paid);
 
     const invData = {
       invoice_no: nextInvoiceNo(partyType),
       party_id: partyId,
       party_type: partyType,
-      subtotal: sub,
+      subtotal: baseTotal, // Storing base subtotal
       discount: disc,
-      total, paid, due, notes,
+      total: afterDisc, // Storing inclusive total
+      paid, due, notes,
       invoice_date: dv,
       tx_time: document.querySelector('#content input[name="tx_time"]').value,
       gst_enabled: isGstEnabled,
@@ -2826,21 +2822,31 @@ function renderNewInvoice(content, partyType, preselectPartyId){
     const { data: inv, error: invErr } = await sb.from('invoices').insert(invData).select().single();
     if(invErr){ toast(invErr.message,'error'); return null; }
 
-    const itemRows = lines.map(l=>({
-      invoice_id: inv.id,
-      product_id: l.product_id,
-      product_name: l.product_name,
-      dual: l.dual||false,
-      base_unit: l.base_unit||null,
-      pack_unit: l.pack_unit||null,
-      pack_size: l.pack_size||null,
-      unit: l.unit||null,
-      qty: l.qty,
-      price: l.price,
-      total: l.total,
-      gst_rate: isGstEnabled ? l.gst_rate : 0,
-      gst_amount: isGstEnabled ? l.gst_amount : 0
-    }));
+     const itemRows = lines.map(l=>{
+      const itemBasePrice = l.gst_rate > 0 ? (l.price / (1 + (l.gst_rate / 100))) : l.price;
+      
+      // 🚨 NEW: Capture the exact cost at the moment of sale 🚨
+      const p = DB.products.find(x => x.id === l.product_id);
+      const costAtSale = p ? Number(p.cost) : 0;
+      
+      return {
+        invoice_id: inv.id,
+        product_id: l.product_id,
+        product_name: l.product_name,
+        dual: l.dual||false,
+        base_unit: l.base_unit||null,
+        pack_unit: l.pack_unit||null,
+        pack_size: l.pack_size||null,
+        unit: l.unit||null,
+        qty: l.qty,
+        price: Math.round(itemBasePrice * 100) / 100, 
+        total: Math.round((itemBasePrice * l.qty) * 100) / 100,
+        cost_price: costAtSale, // 👈 Saving it here
+        gst_rate: isGstEnabled ? l.gst_rate : 0,
+        gst_amount: isGstEnabled ? l.gst_amount : 0
+      };
+    });
+
     const { error: itErr } = await sb.from('invoice_items').insert(itemRows);
     if(itErr){ toast('Items save failed: ' + itErr.message,'error'); return null; }
 
@@ -2853,6 +2859,7 @@ function renderNewInvoice(content, partyType, preselectPartyId){
     return inv;
   }
 
+  // Save buttons remain the same...
   $('#ni-save').onclick = async ()=>{
     const btn = $('#ni-save');
     btn.disabled = true; btn.textContent = 'Saving...';
@@ -2874,6 +2881,7 @@ function renderNewInvoice(content, partyType, preselectPartyId){
     location.hash = '#/invoice/' + inv.id;
   };
 }
+
 /* ============================================================
    PART 14 — INVOICES (list — view only + delete) & INVOICE VIEW
    ============================================================ */
@@ -3289,8 +3297,8 @@ function openProductForm(existing, prefill, onCreated){
   const base = existing || {
     name:'', category:'', dual:false, unit:'kg',
     base_unit:'kg', pack_unit:'bag', pack_size:50,
-    cost:0, selling_price:0, stock:0, low_stock_alert:5, primary_unit:'base_unit',
-    supplier_id:null, is_gst:false
+    cost:0, selling_price:0, is_gst:false, gst_rate:18, stock:0, low_stock_alert:5, primary_unit:'base_unit',
+    supplier_id:null
   };
   const p = prefill ? Object.assign({}, base, prefill) : base;
   const catOptions = PRODUCT_CATS.map(c=>`<option value="${c}" ${p.category===c?'selected':''}>${c}</option>`).join('');
@@ -3317,19 +3325,29 @@ function openProductForm(existing, prefill, onCreated){
         </div>
       </div>
 
-      <div class="grid-2">
-        <div><label class="label">Dual Unit?</label>
-          <select class="input" name="dual">
-            <option value="no" ${!p.dual?'selected':''}>No — single unit</option>
-            <option value="yes" ${p.dual?'selected':''}>Yes — loose + pack</option>
+      <!-- GST Toggle -->
+      <div style="background:#f8fafc; padding:12px; border-radius:8px; border:1px solid var(--border);">
+        <label style="display:flex; align-items:center; gap:8px; font-weight:600; font-size:13px; cursor:pointer;">
+          <input type="checkbox" name="is_gst" id="prf-is-gst" ${p.is_gst ? 'checked' : ''} style="width:16px; height:16px;">
+          Is this a GST Product?
+        </label>
+        <div id="prf-gst-box" style="display:${p.is_gst ? 'block' : 'none'}; margin-top:10px;">
+          <label class="label">Default GST Rate (%)</label>
+          <select class="input" name="gst_rate">
+            <option value="0" ${p.gst_rate==0?'selected':''}>0% (Exempt)</option>
+            <option value="5" ${p.gst_rate==5?'selected':''}>5%</option>
+            <option value="12" ${p.gst_rate==12?'selected':''}>12%</option>
+            <option value="18" ${p.gst_rate==18?'selected':''}>18%</option>
+            <option value="28" ${p.gst_rate==28?'selected':''}>28%</option>
           </select>
         </div>
-        <div style="display:flex; align-items:flex-end; padding-bottom:8px;">
-          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;font-size:13px;color:var(--blue-700);">
-            <input type="checkbox" name="is_gst" ${p.is_gst?'checked':''} style="width:16px;height:16px;">
-            Is this a GST Product?
-          </label>
-        </div>
+      </div>
+
+      <div><label class="label">Dual Unit?</label>
+        <select class="input" name="dual">
+          <option value="no" ${!p.dual?'selected':''}>No — single unit</option>
+          <option value="yes" ${p.dual?'selected':''}>Yes — loose + pack</option>
+        </select>
       </div>
 
       <div id="single-block" style="display:${p.dual?'none':'block'}">
@@ -3338,7 +3356,7 @@ function openProductForm(existing, prefill, onCreated){
             <select class="input" name="unit">${BASE_UNITS.concat(PACK_UNITS).filter((v,i,a)=>a.indexOf(v)===i).map(u=>`<option ${p.unit===u?'selected':''}>${u}</option>`).join('')}</select>
           </div>
           <div><label class="label">Cost price / unit (₹)</label><input class="input" type="number" step="any" min="0" name="cost1" value="${p.cost||0}"></div>
-          <div><label class="label">Selling price / unit (₹)</label><input class="input" type="number" step="any" min="0" name="selling_price1" value="${p.selling_price||0}"></div>
+          <div><label class="label">Selling Price (Incl. GST) (₹)</label><input class="input" type="number" step="any" min="0" name="selling_price1" value="${p.selling_price||0}"></div>
           <div><label class="label">Stock</label><input class="input" type="number" step="any" min="0" name="stock1" value="${p.stock||0}"></div>
           <div><label class="label">Low alert at</label><input class="input" type="number" step="any" min="0" name="low1" value="${p.low_stock_alert||5}"></div>
         </div>
@@ -3361,8 +3379,8 @@ function openProductForm(existing, prefill, onCreated){
           <div><label class="label">Cost / base unit (₹)</label><input class="input" type="number" step="any" min="0" name="cost_base" id="cost_base_input" value="${p.cost||0}"></div>
           <div><label class="label">Cost / pack (₹) — auto syncs</label><input class="input" type="number" step="any" min="0" name="cost_pack" id="cost_pack_input" value="${(p.cost>0 && p.pack_size>0) ? (p.cost*p.pack_size).toFixed(2) : 0}"></div>
           
-          <div><label class="label">Selling price / base unit (₹)</label><input class="input" type="number" step="any" min="0" name="selling_price" id="sp_base_input" value="${p.selling_price||0}"></div>
-          <div><label class="label">Selling price / pack (₹) — auto syncs</label><input class="input" type="number" step="any" min="0" name="selling_price_pack" id="sp_pack_input" value="${(p.selling_price>0 && p.pack_size>0) ? (p.selling_price*p.pack_size).toFixed(2) : 0}"></div>
+          <div><label class="label">Selling Price / base (Incl. GST) (₹)</label><input class="input" type="number" step="any" min="0" name="selling_price" id="sp_base_input" value="${p.selling_price||0}"></div>
+          <div><label class="label">Selling Price / pack (Incl. GST) (₹) — auto syncs</label><input class="input" type="number" step="any" min="0" name="selling_price_pack" id="sp_pack_input" value="${(p.selling_price>0 && p.pack_size>0) ? (p.selling_price*p.pack_size).toFixed(2) : 0}"></div>
           
           <div><label class="label">Stock (base unit)</label><input class="input" type="number" step="any" min="0" name="stock2" value="${p.stock||0}"></div>
           <div><label class="label">Low alert (base)</label><input class="input" type="number" step="any" min="0" name="low2" value="${p.low_stock_alert||5}"></div>
@@ -3376,7 +3394,7 @@ function openProductForm(existing, prefill, onCreated){
         </div>
       </div>
 
-      <p class="field-hint">💡 Selling price will auto-fill on invoices, but you can change it there.</p>
+      <p class="field-hint">💡 The selling price you enter is the final price the customer pays (GST Included).</p>
 
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px">
         <button type="button" class="btn btn-ghost" onclick="closeModal()">Cancel</button>
@@ -3384,6 +3402,14 @@ function openProductForm(existing, prefill, onCreated){
       </div>
     </form>
   `, root => {
+    const gstToggle = root.querySelector('#prf-is-gst');
+    const gstBox = root.querySelector('#prf-gst-box');
+    if (gstToggle) {
+      gstToggle.onchange = () => {
+        gstBox.style.display = gstToggle.checked ? 'block' : 'none';
+      };
+    }
+
     const dualSel = root.querySelector('[name="dual"]');
     const singleB = root.querySelector('#single-block');
     const dualB = root.querySelector('#dual-block');
@@ -3431,22 +3457,15 @@ function openProductForm(existing, prefill, onCreated){
     root.querySelector('#prf').onsubmit = async e => {
       e.preventDefault();
       const fd = new FormData(e.target);
-      
+      const isDual = fd.get('dual') === 'yes';
       const name = (fd.get('name')||'').trim();
       if(!name){ toast('Enter product name','error'); return; }
-      
-      const isDual = fd.get('dual') === 'yes';
+
       const supplierId = fd.get('supplier_id') || null;
       const isGst = fd.get('is_gst') === 'on';
+      const gstRate = isGst ? Number(fd.get('gst_rate')) : 0;
 
-      let data = {
-        name: name,
-        category: fd.get('category')||'', 
-        dual: isDual,
-        supplier_id: supplierId,
-        is_gst: isGst
-      };
-
+      let data;
       if(isDual){
         const packSize = Number(fd.get('pack_size'))||1;
         const costPack = Number(fd.get('cost_pack'))||0;
@@ -3457,78 +3476,52 @@ function openProductForm(existing, prefill, onCreated){
         const spBase = Number(fd.get('selling_price'))||0;
         const finalSpBase = spPack > 0 ? (spPack / packSize) : spBase;
 
-        data = { ...data,
-          base_unit: fd.get('base_unit'), pack_unit: fd.get('pack_unit'), pack_size: packSize,
+        data = {
+          name, category: fd.get('category')||'', dual:true,
+          base_unit: fd.get('base_unit'),
+          pack_unit: fd.get('pack_unit'),
+          pack_size: packSize,
           cost: Math.round(finalCostBase * 10000)/10000,
           selling_price: Math.round(finalSpBase * 10000)/10000,
+          is_gst: isGst,
+          gst_rate: gstRate,
           stock: Number(fd.get('stock2'))||0,
           low_stock_alert: Number(fd.get('low2'))||0,
           primary_unit: fd.get('primary_unit')||'base_unit',
-          unit: null
+          unit: null,
+          supplier_id: supplierId
         };
       } else {
-        data = { ...data,
+        data = {
+          name, category: fd.get('category')||'', dual:false,
           unit: fd.get('unit'),
           cost: Number(fd.get('cost1'))||0,
           selling_price: Number(fd.get('selling_price1'))||0,
+          is_gst: isGst,
+          gst_rate: gstRate,
           stock: Number(fd.get('stock1'))||0,
           low_stock_alert: Number(fd.get('low1'))||0,
-          base_unit:null, pack_unit:null, pack_size:null, primary_unit:'base_unit'
+          base_unit:null, pack_unit:null, pack_size:null,
+          primary_unit:'base_unit',
+          supplier_id: supplierId
         };
       }
 
-      async function saveToDB(payload) {
-        if(existing) return await sb.from('products').update(payload).eq('id', existing.id).select().single();
-        else return await sb.from('products').insert(payload).select().single();
-      }
-
-      if (existing) {
-        const btn = root.querySelector('#prf-save');
-        btn.disabled = true; btn.textContent = 'Updating...';
-        const res = await saveToDB(data);
-        if(res.error){ toast(res.error.message,'error'); btn.disabled = false; btn.textContent = 'Update'; return; }
-        await syncDB(); toast('Product updated','success'); closeModal(root); route();
+      const btn = root.querySelector('#prf-save');
+      btn.disabled = true; btn.textContent = 'Saving...';
+      let res;
+      if(existing) res = await sb.from('products').update(data).eq('id', existing.id).select().single();
+      else res = await sb.from('products').insert(data).select().single();
+      if(res.error){
+        toast(res.error.message,'error');
+        btn.disabled = false; btn.textContent = existing?'Update':'Save';
         return;
       }
-
-      closeModal(root); 
-      
-      openModal(`
-        <div style="text-align:center; padding: 10px;">
-          <h2 style="font-size:18px; font-weight:700; margin-bottom:10px;">Create Dual Variants?</h2>
-          <p style="font-size:13px; color:var(--text-2); margin-bottom:20px; line-height:1.6;">
-            You are adding <b>"${esc(name)}"</b>.<br>
-            Since you often deal in both types, do you want to create a <b>GST</b> and <b>Non-GST</b> variant simultaneously?
-          </p>
-          <div style="display:flex; gap:10px; justify-content:center;">
-            <button class="btn btn-ghost" id="save-single" style="flex:1;">Save Normal</button>
-            <button class="btn btn-primary" id="save-dual" style="flex:1;">Save Both Variants</button>
-          </div>
-        </div>
-      `, promptRoot => {
-        
-        promptRoot.querySelector('#save-single').onclick = async () => {
-          const btn = promptRoot.querySelector('#save-single');
-          btn.textContent = 'Saving...'; btn.disabled = true;
-          const res = await saveToDB(data);
-          if(res.error){ toast(res.error.message,'error'); return; }
-          await syncDB(); toast('Product added','success'); closeModal(promptRoot); route();
-          if(onCreated) onCreated(res.data);
-        };
-
-        promptRoot.querySelector('#save-dual').onclick = async () => {
-          const btn = promptRoot.querySelector('#save-dual');
-          btn.textContent = 'Saving...'; btn.disabled = true;
-
-          const nonGstData = { ...data, name: name, is_gst: false };
-          await sb.from('products').insert(nonGstData);
-
-          const gstData = { ...data, name: name + ' (GST)', is_gst: true };
-          await sb.from('products').insert(gstData);
-
-          await syncDB(); toast('2 Variants created','success'); closeModal(promptRoot); route();
-        };
-      });
+      await syncDB();
+      toast(existing?'Updated':'Added','success');
+      closeModal(root);
+      if(onCreated) onCreated(res.data);
+      else route();
     };
   });
 }
@@ -4147,8 +4140,8 @@ function openPurchaseBillForm(s, existing){
           pack_size: p ? p.pack_size : 1,
           unit: x.unit,
           qty: Number(x.qty),
-          cost: Number(x.cost),
-          total: Number(x.total),
+          cost: Number(x.cost) + (Number(x.gst_amount) / Number(x.qty)), // Reconstruct inclusive cost
+          total: Number(x.total) + Number(x.gst_amount),
           gst_rate: Number(x.gst_rate) || 0,
           gst_amount: Number(x.gst_amount) || 0
         };
@@ -4177,15 +4170,6 @@ function openPurchaseBillForm(s, existing){
         <label class="label">Add item to stock</label>
         ${searchSelectHTML('bf-prod-ss','Search product...')}
       </div>
-
-      <!-- BULK GST BOX -->
-      <div id="bf-bulk-gst" style="display:${isGstEnabled?'flex':'none'}; align-items:center; gap:10px; background:#eff6ff; padding:10px; border-radius:8px; border:1px solid #bfdbfe;">
-        <label style="font-size:13px; font-weight:600; color:var(--blue-700); margin:0;">Apply GST to all items:</label>
-        <input type="number" id="bf-bulk-gst-rate" class="input" style="width:80px; padding:6px 8px;" placeholder="18">
-        <span style="font-weight:600; color:var(--blue-700);">%</span>
-        <button type="button" id="bf-apply-bulk-gst" class="btn btn-sm btn-primary" style="padding:6px 12px;">Apply to All</button>
-      </div>
-
       <div id="bf-lines"></div>
 
       <div class="grid-2">
@@ -4193,11 +4177,11 @@ function openPurchaseBillForm(s, existing){
         <div><label class="label">Paid now (₹)</label><input class="input" type="number" step="any" min="0" name="paid" value="${b.paid||0}"></div>
       </div>
 
-      <!-- MANUAL OVERALL GST BOX -->
-      <div id="bf-manual-gst-box" style="display:${isGstEnabled?'block':'none'}; background:#f8fafc; padding:12px; border-radius:8px; border:1px solid var(--border);">
-        <label class="label" style="color:var(--blue-700); font-weight:700;">Total GST Amount on Bill (₹)</label>
-        <input class="input" type="number" step="any" min="0" id="bf-total-gst" value="${b.gst_amount || 0}">
-        <p class="field-hint" style="margin-top:6px;">Auto-fills from item rows, or type manually if the dealer gave an overall GST amount.</p>
+      <!-- TOTAL GST OVERRIDE -->
+      <div id="bf-total-gst-box" style="display:${isGstEnabled?'block':'none'}; background:#eff6ff; padding:12px; border-radius:8px; border:1px solid #bfdbfe;">
+        <label class="label" style="color:var(--blue-700);">Total GST Amount on Bill (₹) — Override</label>
+        <input class="input" type="number" step="any" min="0" id="bf-total-gst" value="${b.gst_amount || 0}" placeholder="Enter total GST if not per item">
+        <p class="field-hint">If you enter a value here, it overrides the per-item GST calculation for this bill.</p>
       </div>
 
       <div><label class="label">Notes</label><input class="input" name="notes" value="${esc(b.notes||'')}"></div>
@@ -4211,38 +4195,20 @@ function openPurchaseBillForm(s, existing){
   `, root => {
 
     const toggle = root.querySelector('#bf-gst-toggle');
-    const bulkGstBox = root.querySelector('#bf-bulk-gst');
-    const manualGstBox = root.querySelector('#bf-manual-gst-box');
-    const manualGstInput = root.querySelector('#bf-total-gst');
-    
+    const totalGstBox = root.querySelector('#bf-total-gst-box');
+    const totalGstInput = root.querySelector('#bf-total-gst');
+
     toggle.onchange = () => {
       isGstEnabled = toggle.checked;
-      bulkGstBox.style.display = isGstEnabled ? 'flex' : 'none';
-      manualGstBox.style.display = isGstEnabled ? 'block' : 'none';
+      totalGstBox.style.display = isGstEnabled ? 'block' : 'none';
       renderBillLines();
     };
 
-    // Bulk Apply Logic
-    root.querySelector('#bf-apply-bulk-gst').onclick = () => {
-      const rate = Number(root.querySelector('#bf-bulk-gst-rate').value);
-      if (isNaN(rate) || rate < 0) { toast('Enter a valid GST %', 'error'); return; }
-      
-      billLines.forEach(l => {
-        l.gst_rate = rate;
-        l.gst_amount = l.total * (rate / 100);
-      });
-      renderBillLines();
-      toast('GST applied to all items', 'success');
-    };
-
-    // Manual GST Override
-    manualGstInput.oninput = () => {
-      updateBillSummary();
-    };
+    if(totalGstInput) totalGstInput.oninput = updateBillSummary;
 
     function addProductToBill(p) {
       let unit = p.dual ? p.pack_unit : p.unit;
-      let cost = Number(p.cost) || 0;
+      let cost = Number(p.cost) || 0; // Inclusive cost from Product Master
       let packSize = Number(p.pack_size) || 1;
 
       if (p.dual && unit === p.pack_unit) {
@@ -4253,7 +4219,8 @@ function openPurchaseBillForm(s, existing){
         product_id: p.id, product_name: p.name, dual: p.dual,
         base_unit: p.base_unit, pack_unit: p.pack_unit, pack_size: packSize,
         unit: unit, qty: 1, cost: cost, total: cost,
-        gst_rate: 0, gst_amount: 0
+        gst_rate: p.is_gst ? Number(p.gst_rate) : 0,
+        gst_amount: 0
       });
       renderBillLines();
     }
@@ -4268,7 +4235,7 @@ function openPurchaseBillForm(s, existing){
       
       box.innerHTML = `<div class="tbl-wrap"><table>
         <thead><tr>
-          <th>Product</th><th>Qty</th><th>Unit</th><th style="text-align:right">Cost</th>
+          <th>Product</th><th>Qty</th><th>Unit</th><th style="text-align:right">Cost (Incl.)</th>
           ${isGstEnabled ? '<th style="text-align:center;width:80px;">GST %</th><th style="text-align:right">GST ₹</th>' : ''}
           <th style="text-align:right">Total</th><th></th>
         </tr></thead>
@@ -4304,19 +4271,19 @@ function openPurchaseBillForm(s, existing){
           billLines[i][f] = Number(e.target.value)||0;
           
           billLines[i].total = billLines[i].qty * billLines[i].cost;
-          billLines[i].gst_amount = billLines[i].total * (billLines[i].gst_rate / 100);
+          
+          if (isGstEnabled && billLines[i].gst_rate > 0) {
+            const baseAmt = billLines[i].total / (1 + (billLines[i].gst_rate / 100));
+            billLines[i].gst_amount = billLines[i].total - baseAmt;
+          } else {
+            billLines[i].gst_amount = 0;
+          }
           
           const totalCell = box.querySelector(`[data-bill-total="${i}"]`);
           if(totalCell) totalCell.textContent = rs(billLines[i].total);
           
           const gstCell = box.querySelector(`[data-bill-gst="${i}"]`);
           if(gstCell) gstCell.textContent = rs(billLines[i].gst_amount);
-          
-          // If user changes item GST, auto-update the manual total box
-          if (f === 'gst_rate') {
-            const sumGst = billLines.reduce((sum, l) => sum + (Number(l.gst_amount)||0), 0);
-            manualGstInput.value = sumGst > 0 ? sumGst : ''; 
-          }
           
           updateBillSummary();
         };
@@ -4333,7 +4300,13 @@ function openPurchaseBillForm(s, existing){
           line.unit = newUnit;
           line.cost = Math.round(line.cost * 10000) / 10000; 
           line.total = line.qty * line.cost;
-          line.gst_amount = line.total * (line.gst_rate / 100);
+          
+          if (isGstEnabled && line.gst_rate > 0) {
+            const baseAmt = line.total / (1 + (line.gst_rate / 100));
+            line.gst_amount = line.total - baseAmt;
+          } else {
+            line.gst_amount = 0;
+          }
           renderBillLines(); 
         };
       });
@@ -4348,17 +4321,26 @@ function openPurchaseBillForm(s, existing){
       const sub = billLines.reduce((sum,l)=>sum+(Number(l.total)||0), 0);
       const disc = Number(root.querySelector('#bf-disc').value)||0;
       
-      // The total GST is exclusively pulled from the manual override box!
-      const totalGst = isGstEnabled ? (Number(manualGstInput.value) || 0) : 0;
-      
-      const total = Math.max(0, sub - disc) + totalGst;
+      let totalGst = 0;
+      if (isGstEnabled) {
+        const overrideGst = Number(root.querySelector('#bf-total-gst').value);
+        if (overrideGst > 0) {
+          totalGst = overrideGst;
+        } else {
+          totalGst = billLines.reduce((sum,l)=>sum+(Number(l.gst_amount)||0), 0);
+        }
+      }
+
+      const finalTotal = Math.max(0, sub - disc); // sub is already inclusive
+      const baseTotal = finalTotal - totalGst;
       
       const box = root.querySelector('#bf-summary');
       if(box) box.innerHTML = `
-        <div style="display:flex;justify-content:space-between"><span>Subtotal</span><b>${rs(sub)}</b></div>
+        <div style="display:flex;justify-content:space-between"><span>Total (Incl. GST)</span><b>${rs(finalTotal)}</b></div>
         <div style="display:flex;justify-content:space-between"><span>Discount</span><b>− ${rs(disc)}</b></div>
         ${isGstEnabled ? `<div style="display:flex;justify-content:space-between;color:var(--blue-600)"><span>Total GST</span><b>${rs(totalGst)}</b></div>` : ''}
-        <div style="display:flex;justify-content:space-between;font-size:15px;padding-top:6px;border-top:1px solid var(--border)"><b>Total</b><b>${rs(total)}</b></div>
+        <div style="display:flex;justify-content:space-between;font-size:15px;padding-top:6px;border-top:1px solid var(--border)"><b>Net Payable</b><b>${rs(Math.max(0, finalTotal - disc))}</b></div>
+        <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-3);margin-top:4px;"><span>Base Value (Excl. GST)</span><b>${rs(baseTotal)}</b></div>
       `;
     }
 
@@ -4390,9 +4372,14 @@ function openPurchaseBillForm(s, existing){
       const sub = billLines.reduce((s,l)=>s+(Number(l.total)||0), 0);
       const disc = Number(fd.get('discount'))||0;
       
-      // Read total GST from the manual box on save
-      const totalGst = isGstEnabled ? (Number(manualGstInput.value) || 0) : 0;
-      const total = Math.max(0, sub - disc) + totalGst;
+      let totalGst = 0;
+      if (isGstEnabled) {
+        const overrideGst = Number(root.querySelector('#bf-total-gst').value);
+        if (overrideGst > 0) totalGst = overrideGst;
+        else totalGst = billLines.reduce((s,l)=>s+(Number(l.gst_amount)||0), 0);
+      }
+
+      const finalTotal = Math.max(0, sub - disc);
       const paid = Number(fd.get('paid'))||0;
 
       const data = {
@@ -4400,9 +4387,10 @@ function openPurchaseBillForm(s, existing){
         bill_no: fd.get('bill_no')||'',
         bill_date: dt.date,
         tx_time: dt.time,
-        subtotal: sub,
+        subtotal: finalTotal - totalGst, // Base Subtotal
         discount: disc,
-        total, paid,
+        total: finalTotal, // Inclusive Total
+        paid,
         notes: fd.get('notes')||'',
         gst_enabled: isGstEnabled,
         gst_amount: totalGst
@@ -4411,16 +4399,45 @@ function openPurchaseBillForm(s, existing){
       const btn = root.querySelector('#bf-save');
       btn.disabled = true; btn.textContent = 'Saving...';
 
-      const itemsToInsert = billLines.map(l => ({
-        product_id: l.product_id,
-        product_name: l.product_name,
-        unit: l.unit,
-        qty: l.qty,
-        cost: l.cost,
-        total: l.total,
-        gst_rate: isGstEnabled ? l.gst_rate : 0,
-        gst_amount: isGstEnabled ? l.gst_amount : 0
-      }));
+      // Distribute total GST proportionally if it was overridden
+      let totalBase = 0;
+      billLines.forEach(l => {
+        if (l.gst_rate > 0) {
+           const b = l.total / (1 + (l.gst_rate / 100));
+           totalBase += b;
+        } else {
+           totalBase += l.total;
+        }
+      });
+
+      const itemsToInsert = billLines.map(l => {
+        let finalGstAmt = 0;
+        let finalBase = l.total;
+        
+        if (isGstEnabled && l.gst_rate > 0) {
+          if (totalGst === billLines.reduce((s,line)=>s+(Number(line.gst_amount)||0), 0)) {
+            // No override, use per-item math
+            finalBase = l.total / (1 + (l.gst_rate / 100));
+            finalGstAmt = l.total - finalBase;
+          } else {
+            // Override applied, distribute proportionally
+            const proportion = (l.total / totalBase);
+            finalGstAmt = totalGst * proportion;
+            finalBase = l.total - finalGstAmt;
+          }
+        }
+        
+        return {
+          product_id: l.product_id,
+          product_name: l.product_name,
+          unit: l.unit,
+          qty: l.qty,
+          cost: Math.round(finalBase / l.qty * 100) / 100, // Store base cost per unit
+          total: Math.round(finalBase * 100) / 100,
+          gst_rate: isGstEnabled ? l.gst_rate : 0,
+          gst_amount: isGstEnabled ? Math.round(finalGstAmt * 100) / 100 : 0
+        };
+      });
 
       if(existing){
         const upd = await sb.from('supplier_invoices').update(data).eq('id', existing.id).select().single();
@@ -4439,11 +4456,27 @@ function openPurchaseBillForm(s, existing){
         const { error: insErr } = await sb.from('supplier_invoice_items').insert(itemsToInsert.map(i => ({...i, supplier_invoice_id: existing.id})));
         if(insErr){ toast(insErr.message, 'error'); return; }
 
-        for(const l of itemsToInsert){
+               for(const l of itemsToInsert){
           let baseQty = l.qty;
           const p = DB.products.find(prod => prod.id === l.product_id);
           if (p && p.dual && l.unit === p.pack_unit) baseQty = baseQty * Number(p.pack_size);
-          await adjustStock(l.product_id, baseQty);
+          
+          // 🚨 NEW: WEIGHTED AVERAGE COST LOGIC 🚨
+          const currentStock = Number(p.stock) || 0;
+          const currentCost = Number(p.cost) || 0;
+          
+          // l.cost is the Base Cost (Excluding GST) from the bill
+          const newBaseCost = Number(l.cost); 
+          
+          const totalValue = (currentStock * currentCost) + (baseQty * newBaseCost);
+          const newTotalStock = currentStock + baseQty;
+          const newAvgCost = newTotalStock > 0 ? (totalValue / newTotalStock) : newBaseCost;
+          
+          // Update stock AND cost together
+          await sb.from('products').update({ 
+            stock: newTotalStock,
+            cost: Math.round(newAvgCost * 10000) / 10000 
+          }).eq('id', p.id);
         }
       } else {
         const ins = await sb.from('supplier_invoices').insert(data).select().single();
@@ -4457,11 +4490,27 @@ function openPurchaseBillForm(s, existing){
           return;
         }
 
-        for(const l of itemsToInsert){
+               for(const l of itemsToInsert){
           let baseQty = l.qty;
           const p = DB.products.find(prod => prod.id === l.product_id);
           if (p && p.dual && l.unit === p.pack_unit) baseQty = baseQty * Number(p.pack_size);
-          await adjustStock(l.product_id, baseQty);
+          
+          // 🚨 NEW: WEIGHTED AVERAGE COST LOGIC 🚨
+          const currentStock = Number(p.stock) || 0;
+          const currentCost = Number(p.cost) || 0;
+          
+          // l.cost is the Base Cost (Excluding GST) from the bill
+          const newBaseCost = Number(l.cost); 
+          
+          const totalValue = (currentStock * currentCost) + (baseQty * newBaseCost);
+          const newTotalStock = currentStock + baseQty;
+          const newAvgCost = newTotalStock > 0 ? (totalValue / newTotalStock) : newBaseCost;
+          
+          // Update stock AND cost together
+          await sb.from('products').update({ 
+            stock: newTotalStock,
+            cost: Math.round(newAvgCost * 10000) / 10000 
+          }).eq('id', p.id);
         }
       }
 
@@ -5345,7 +5394,7 @@ function renderPnL(content){
       const items = DB.invoice_items.filter(x=>x.invoice_id === inv.id);
       items.forEach(it=>{
         const p = DB.products.find(x=>x.id === it.product_id);
-        const costPerBase = p ? Number(p.cost)||0 : 0;
+        const costPerBase = it.cost_price ? Number(it.cost_price) : (p ? Number(p.cost)||0 : 0);
         const baseQty = lineDeductBaseQty(it);
         const cost = baseQty * costPerBase;
         const rev = Number(it.total)||0;
@@ -5922,7 +5971,8 @@ function renderShopHealth(content){
       const items = DB.invoice_items.filter(x => x.invoice_id === inv.id);
       items.forEach(it => {
         const p = DB.products.find(x => x.id === it.product_id);
-        if(p) totalCogs += (lineDeductBaseQty(it) * Number(p.cost || 0));
+        const cCost = it.cost_price ? Number(it.cost_price) : (p ? Number(p.cost || 0) : 0);
+        totalCogs += (lineDeductBaseQty(it) * cCost);
       });
     });
 
