@@ -1530,36 +1530,44 @@ function renderLayout(){
   /* 🚨 CHECK IF LAYOUT ALREADY EXISTS 🚨 */
   if (document.getElementById('sidebar')) {
 
- const brandTextEl = document.querySelector('.brand-text');
+    // 1. Update the Shop Name in the sidebar dynamically
+    const brandTextEl = document.querySelector('.brand-text');
     if (brandTextEl) {
       brandTextEl.innerHTML = `${esc(SETTINGS.shop_name)}<small>AGRISTORE</small>`;
     }
 
-const avatarEl = document.querySelector('.util-avatar');
+    // 👇 ADDED: Update the Sidebar Logo dynamically 👇
+    const brandLogoEl = document.querySelector('.brand-logo');
+    if (brandLogoEl) {
+      brandLogoEl.innerHTML = logoHtml(36);
+    }
+    // 👆 ------------------------------------------ 👆
+
+    // 2. Update the Top-Right Avatar Logo dynamically
+    const avatarEl = document.querySelector('.util-avatar');
     if (avatarEl) {
       avatarEl.innerHTML = SETTINGS.logo 
         ? `<img src="${SETTINGS.logo}" style="width:100%; height:100%; object-fit:cover;">` 
         : `${esc((SETTINGS.owner_name||'O').slice(0,1).toUpperCase())}`;
     }
-       
-    // 1. Update Desktop active states
+
+    // 3. Update Desktop active states
     document.querySelectorAll('.nav a').forEach(a => {
       const href = a.getAttribute('href');
       const active = hash === href || (href !== '#/' && hash.startsWith(href));
       a.classList.toggle('active', active);
     });
     
-    // 2. Update Mobile active states
+    // 4. Update Mobile active states
     document.querySelectorAll('#mobile-nav a').forEach(a => {
       const href = a.getAttribute('href');
       const active = hash === href || (href !== '#/' && hash.startsWith(href));
       a.classList.toggle('active', active);
     });
     
-    
-    // 4. Move the sliding pill to the new active tab
+    // 5. Move the sliding pill to the new active tab
     requestAnimationFrame(moveNavPill);
-    return; // Exit function early, no need to re-render everything
+    return; // Exit function early
   }
 
   /* --- IF LAYOUT DOESN'T EXIST, RENDER IT FOR THE FIRST TIME --- */
