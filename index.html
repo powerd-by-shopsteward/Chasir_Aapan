@@ -1602,20 +1602,25 @@ function renderLayout(){
           <div style="flex:1;font-weight:600">${esc(SETTINGS.shop_name)}</div>
           <button id="btn-calc-m" class="btn btn-ghost btn-sm">🧮</button>
         </div>
-       <div class="top-utilities">
+      <div class="top-utilities">
   <div class="top-search-wrap">
     <input class="input" id="global-search-input" placeholder="Search anything..." autocomplete="off">
     <div id="global-search-dropdown" class="global-search-dropdown"></div>
   </div>
-  <button class="util-btn date-btn">📅 ${fmtDate(todayStr())}</button>
-  <button class="util-btn" title="Notifications">🔔</button>
   
-  <!-- Your Custom Calculator Button (Adjusted to fit the new design) -->
+  <button class="util-btn date-btn">📅 ${fmtDate(todayStr())}</button>
+  
   <button onclick="toggleCalc()" class="util-btn" style="width:38px; padding:0; overflow:hidden;" title="Open Calculator">
     <img src="calculator.png" alt="Calculator" style="width:22px; height:22px; object-fit:contain;">
   </button>
 
-  <div class="util-avatar">${esc((SETTINGS.owner_name||'O').slice(0,1).toUpperCase())}</div>
+  <!-- Clickable Profile Avatar -->
+  <div class="util-avatar" onclick="location.hash='#/myshop'" style="cursor:pointer; padding:0; overflow:hidden;" title="My Shop">
+    ${SETTINGS.logo 
+      ? `<img src="${SETTINGS.logo}" style="width:100%; height:100%; object-fit:cover;">` 
+      : `${esc((SETTINGS.owner_name||'O').slice(0,1).toUpperCase())}`
+    }
+  </div>
 </div>
         <main id="content" class="main"></main>
       </div>
