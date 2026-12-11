@@ -142,13 +142,96 @@ tbody tr:hover td{background:#fafbfc}
   font-weight: 600;
 }
 .nav a .icon{font-size:15px;width:18px;text-align:center}
-.main-wrap{flex:1;min-width:0;display:flex;flex-direction:column;height:100vh;overflow-y:auto;} /* 🚨 Added fixed height and internal scrollbar here */
-.topbar{height:64px;background:#fff;border-bottom:1px solid transparent;box-shadow:0 1px 10px rgba(0,0,0,0.03);display:flex;align-items:center;gap:14px;padding:0 24px;position:sticky;top:0;z-index:20}
-.topbar-title{font-size:16px;font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.topbar-search{flex:1;max-width:320px;position:relative}
-.topbar-search input{padding-left:36px;background:#f8fafc}
-.topbar-search::before{content:"🔍";position:absolute;left:12px;top:50%;transform:translateY(-50%);font-size:13px;opacity:.5}
-.main{flex:1;padding:24px;max-width:1440px;width:100%;margin:0 auto}
+.main-wrap{flex:1;min-width:0;display:flex;flex-direction:column;height:100vh;overflow-y:auto; position: relative;} /* Keeps internal scroll */
+
+/* ---- Floating Top Utilities (Replaces Topbar) ---- */
+.top-utilities {
+  position: absolute;
+  top: 24px;
+  right: 32px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  z-index: 100;
+}
+
+.top-search-wrap {
+  position: relative;
+  width: 280px;
+}
+
+.top-search-wrap input {
+  padding-left: 36px;
+  background: #ffffff;
+  border: 1px solid var(--border-2);
+  box-shadow: var(--shadow-sm);
+  border-radius: 10px;
+  height: 38px;
+  width: 100%;
+}
+
+.top-search-wrap::before {
+  content: "🔍";
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 13px;
+  opacity: .5;
+}
+
+.util-btn {
+  background: #ffffff;
+  border: 1px solid var(--border-2);
+  box-shadow: var(--shadow-sm);
+  height: 38px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  cursor: pointer;
+  transition: 0.2s;
+}
+.util-btn:hover { background: #f8fafc; }
+
+.util-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: var(--blue-100);
+  color: var(--blue-700);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 14px;
+  box-shadow: var(--shadow-sm);
+  border: 1px solid var(--border-2);
+}
+
+/* Adjust main content to leave space for floating buttons */
+.main {
+  flex: 1;
+  padding: 80px 24px 24px 24px; /* Added top padding to clear the floating tools */
+  max-width: 1440px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+/* Mobile adjustment for floating tools */
+@media (max-width: 900px) {
+  .top-utilities {
+    position: fixed;
+    top: 60px;
+    right: 16px;
+    left: 16px;
+    justify-content: space-between;
+  }
+  .top-search-wrap { flex: 1; width: auto; }
+  .util-btn.date-btn, .util-avatar { display: none; }
+  .main { padding-top: 60px; }
+}
 .page-head{display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;margin-bottom:20px}
 .page-head h1{font-size:22px;font-weight:700;margin-bottom:2px}
 .page-head p{color:var(--text-2);font-size:13px}
@@ -1466,9 +1549,6 @@ function renderLayout(){
       a.classList.toggle('active', active);
     });
     
-    // 3. Update topbar title
-    const t = document.getElementById('topbar-title');
-    if(t) t.textContent = currentPageTitle();
     
     // 4. Move the sliding pill to the new active tab
     requestAnimationFrame(moveNavPill);
@@ -1522,18 +1602,21 @@ function renderLayout(){
           <div style="flex:1;font-weight:600">${esc(SETTINGS.shop_name)}</div>
           <button id="btn-calc-m" class="btn btn-ghost btn-sm">🧮</button>
         </div>
-        <header class="topbar">
-          <div class="topbar-title" id="topbar-title">${currentPageTitle()}</div>
-        <div class="topbar-search">
-  <input class="input" id="global-search-input" placeholder="Search anything..." autocomplete="off">
-  <div id="global-search-dropdown" class="global-search-dropdown"></div>
+       <div class="top-utilities">
+  <div class="top-search-wrap">
+    <input class="input" id="global-search-input" placeholder="Search anything..." autocomplete="off">
+    <div id="global-search-dropdown" class="global-search-dropdown"></div>
+  </div>
+  <button class="util-btn date-btn">📅 ${fmtDate(todayStr())}</button>
+  <button class="util-btn" title="Notifications">🔔</button>
+  
+  <!-- Your Custom Calculator Button (Adjusted to fit the new design) -->
+  <button onclick="toggleCalc()" class="util-btn" style="width:38px; padding:0; overflow:hidden;" title="Open Calculator">
+    <img src="calculator.png" alt="Calculator" style="width:22px; height:22px; object-fit:contain;">
+  </button>
+
+  <div class="util-avatar">${esc((SETTINGS.owner_name||'O').slice(0,1).toUpperCase())}</div>
 </div>
-          <button class="btn btn-ghost btn-sm">📅 ${fmtDate(todayStr())}</button>
-          <button class="btn btn-ghost btn-icon" title="Notifications">🔔</button>
-         <button onclick="toggleCalc()" style="width:40px; height:40px; border-radius: 8px; border:1px solid var(--border); padding:2px; cursor:pointer; overflow:hidden; background:#fff; display:flex; align-items:center; justify-content:center; box-shadow:var(--shadow-sm); transition: 0.2s;" onmouseover="this.style.transform='scale(1.05)'" onmouseout="this.style.transform='scale(1)'" title="Open Calculator">
-  <img src="calculator.png" alt="Calculator" style="width:100%; height:100%; object-fit:contain;">
-</button>
-        </header>
         <main id="content" class="main"></main>
       </div>
     </div>
@@ -6394,8 +6477,6 @@ async function route(){
   let content = $('#content');
   if (content) content.innerHTML = getSkeletonHTML();
   
-  const t = $('#topbar-title');
-  if(t) t.textContent = currentPageTitle();
 
   /* 3. WAIT FOR SUBSCRIPTION MODULE */
   let waitCount = 0;
