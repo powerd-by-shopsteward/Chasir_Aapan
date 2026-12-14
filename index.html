@@ -2592,7 +2592,7 @@ function renderNewInvoice(content, partyType, preselectPartyId){
         </div>
       </div>
 
-      <!-- BULK GST BOX (Auto-shows if GST is active) -->
+      <!-- BULK GST BOX -->
       <div id="ni-bulk-gst" style="display:none; align-items:center; gap:10px; background:#eff6ff; padding:10px; border-radius:8px; border:1px solid #bfdbfe;">
         <label style="font-size:13px; font-weight:600; color:var(--blue-700); margin:0;">Apply GST to all items:</label>
         <input type="number" id="ni-bulk-gst-rate" class="input" style="width:80px; padding:6px 8px;" placeholder="18">
@@ -2674,18 +2674,13 @@ function renderNewInvoice(content, partyType, preselectPartyId){
 
   function renderLines(){
     const box = $('#ni-lines');
-
-    // 🚨 AUTO-DETECT GST 🚨
-    // If any line has a gst_rate > 0, we treat this as a GST invoice
     const isGstEnabled = lines.some(l => Number(l.gst_rate) > 0);
     
-    // Update UI based on auto-detect
     const indicator = $('#gst-indicator');
     if(indicator) indicator.style.display = isGstEnabled ? 'flex' : 'none';
     const bulkBox = $('#ni-bulk-gst');
     if(bulkBox) bulkBox.style.display = isGstEnabled ? 'flex' : 'none';
 
-    // Recalculate totals and GST
     lines.forEach(l => {
       l.total = l.qty * l.price;
       if (isGstEnabled && l.gst_rate > 0) {
@@ -2728,6 +2723,7 @@ function renderNewInvoice(content, partyType, preselectPartyId){
         }).join('')}</tbody>
       </table></div>`;
 
+      // 🚨 THE FIX IS HERE 🚨
       $$('input[data-i]',box).forEach(inp=>inp.oninput = e => {
         const i = +e.target.dataset.i;
         const f = e.target.dataset.f;
@@ -2739,8 +2735,26 @@ function renderNewInvoice(content, partyType, preselectPartyId){
           else lines[i].base_price = val;
         }
         
-        // Just re-render the lines to handle the dynamic columns if they typed a GST %
-        renderLines(); 
+        lines[i].total = lines[i].qty * lines[i].price;
+        
+        // Check if the GST mode changed (e.g., user typed '0' in the last GST item)
+        const newGstStatus = lines.some(l => Number(l.gst_rate) > 0);
+        
+        if (newGstStatus !== isGstEnabled) {
+          // If the GST columns need to appear/disappear, we must re-render
+          renderLines();
+        } else {
+          // Otherwise, just update the math and text without destroying the input box!
+          lines[i].gst_amount = newGstStatus ? (lines[i].total * (lines[i].gst_rate / 100)) : 0;
+          
+          const totalCell = box.querySelector(`[data-line-total="${i}"]`);
+          if(totalCell) totalCell.textContent = rs(lines[i].total + (newGstStatus ? lines[i].gst_amount : 0));
+          
+          const gstCell = box.querySelector(`[data-line-gst="${i}"]`);
+          if(gstCell) gstCell.textContent = rs(lines[i].gst_amount);
+          
+          updateSummary(newGstStatus);
+        }
       });
       
       $$('select[data-i]',box).forEach(sel=>sel.onchange = e => {
@@ -2753,14 +2767,12 @@ function renderNewInvoice(content, partyType, preselectPartyId){
         
         line.price = Math.round(line.price * 100) / 100;
         line.unit = newUnit;
-        renderLines(); 
+        renderLines(); // Re-render on unit change because price changes
       });
       
       $$('[data-del]',box).forEach(b=>b.onclick = ()=>{ lines.splice(+b.dataset.del,1); renderLines(); });
     }
-    
-    // We need to pass the active GST status to the summary function
-    updateSummary(lines.some(l => Number(l.gst_rate) > 0));
+    updateSummary(isGstEnabled);
   }
 
   function updateSummary(isGstEnabled){
