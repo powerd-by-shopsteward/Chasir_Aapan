@@ -2635,9 +2635,8 @@ function renderNewInvoice(content, partyType, preselectPartyId){
     if (isNaN(rate) || rate < 0) { toast('Enter a valid GST %', 'error'); return; }
     lines.forEach(l => {
       l.gst_rate = rate;
-      l.gst_amount = l.total * (rate / 100);
     });
-    renderLines();
+    renderLines(); // The new calculate-all loop will handle the math
     toast('GST applied to all items', 'success');
   };
 
@@ -2689,6 +2688,18 @@ function renderNewInvoice(content, partyType, preselectPartyId){
 
   function renderLines(){
     const box = $('#ni-lines');
+
+    // 🚨 NEW: AUTO-CALCULATE EVERYTHING BEFORE DRAWING THE TABLE 🚨
+    lines.forEach(l => {
+      l.total = l.qty * l.price;
+      if (isGstEnabled && l.gst_rate > 0) {
+        l.gst_amount = l.total * (l.gst_rate / 100);
+      } else {
+        l.gst_amount = 0;
+      }
+    });
+    // 👆 ------------------------------------------------------- 👆
+
     if(!lines.length){
       box.innerHTML = '<p style="color:var(--text-3);font-size:13px;text-align:center;padding:20px 0">No items added yet.</p>';
     } else {
@@ -2734,8 +2745,7 @@ function renderNewInvoice(content, partyType, preselectPartyId){
         }
         
         lines[i].total = lines[i].qty * lines[i].price;
-        // EXCLUSIVE GST MATH
-        lines[i].gst_amount = lines[i].total * (lines[i].gst_rate / 100);
+        lines[i].gst_amount = isGstEnabled ? (lines[i].total * (lines[i].gst_rate / 100)) : 0;
         
         const totalCell = box.querySelector(`[data-line-total="${i}"]`);
         if(totalCell) totalCell.textContent = rs(lines[i].total + (isGstEnabled ? lines[i].gst_amount : 0));
@@ -2756,9 +2766,7 @@ function renderNewInvoice(content, partyType, preselectPartyId){
         
         line.price = Math.round(line.price * 100) / 100;
         line.unit = newUnit;
-        line.total = line.qty * line.price;
-        line.gst_amount = line.total * (line.gst_rate / 100);
-        renderLines();
+        renderLines(); // renderLines will recalculate total and gst automatically now
       });
       
       $$('[data-del]',box).forEach(b=>b.onclick = ()=>{ lines.splice(+b.dataset.del,1); renderLines(); });
@@ -2772,7 +2780,7 @@ function renderNewInvoice(content, partyType, preselectPartyId){
     const totalGst = isGstEnabled ? lines.reduce((s,l)=>s + (Number(l.gst_amount)||0), 0) : 0;
     
     const afterDisc = Math.max(0, sub - disc);
-    const grandTotal = afterDisc + totalGst; // Base + GST
+    const grandTotal = afterDisc + totalGst;
     const paid = Number($('#ni-paid').value)||0;
     const due = Math.max(0, grandTotal - paid);
     
@@ -2830,7 +2838,6 @@ function renderNewInvoice(content, partyType, preselectPartyId){
 
     const itemRows = lines.map(l=>{
       const p = DB.products.find(x => x.id === l.product_id);
-      // Capture exact cost at time of sale
       const costAtSale = p ? Number(p.cost) : 0;
 
       return {
@@ -2843,9 +2850,9 @@ function renderNewInvoice(content, partyType, preselectPartyId){
         pack_size: l.pack_size||null,
         unit: l.unit||null,
         qty: l.qty,
-        price: l.price, // Save the base price
-        total: l.total, // Save the base total
-        cost_price: costAtSale, // 👈 Save weighted cost here
+        price: l.price,
+        total: l.total,
+        cost_price: costAtSale,
         gst_rate: isGstEnabled ? l.gst_rate : 0,
         gst_amount: isGstEnabled ? l.gst_amount : 0
       };
