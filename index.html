@@ -2567,6 +2567,7 @@ function renderNewInvoice(content, partyType, preselectPartyId){
   const partyLabel = isRetailer ? 'Retailer' : 'Farmer';
 
   let lines = [];
+  let isGstEnabled = false;
 
   content.innerHTML = `
     <a href="#/${isRetailer?'retailers':'farmers'}" style="color:var(--text-2);font-size:13px">← Back</a>
@@ -2592,7 +2593,7 @@ function renderNewInvoice(content, partyType, preselectPartyId){
         </div>
       </div>
 
-      <!-- BULK GST BOX -->
+      <!-- BULK GST BOX (Auto-shows if GST is active) -->
       <div id="ni-bulk-gst" style="display:none; align-items:center; gap:10px; background:#eff6ff; padding:10px; border-radius:8px; border:1px solid #bfdbfe;">
         <label style="font-size:13px; font-weight:600; color:var(--blue-700); margin:0;">Apply GST to all items:</label>
         <input type="number" id="ni-bulk-gst-rate" class="input" style="width:80px; padding:6px 8px;" placeholder="18">
@@ -2674,13 +2675,17 @@ function renderNewInvoice(content, partyType, preselectPartyId){
 
   function renderLines(){
     const box = $('#ni-lines');
-    const isGstEnabled = lines.some(l => Number(l.gst_rate) > 0);
     
+    // Check if ANY line has a GST rate > 0
+    isGstEnabled = lines.some(l => Number(l.gst_rate) > 0);
+    
+    // Update UI based on auto-detect
     const indicator = $('#gst-indicator');
     if(indicator) indicator.style.display = isGstEnabled ? 'flex' : 'none';
     const bulkBox = $('#ni-bulk-gst');
     if(bulkBox) bulkBox.style.display = isGstEnabled ? 'flex' : 'none';
 
+    // Recalculate totals and GST for all lines before rendering
     lines.forEach(l => {
       l.total = l.qty * l.price;
       if (isGstEnabled && l.gst_rate > 0) {
@@ -2723,7 +2728,7 @@ function renderNewInvoice(content, partyType, preselectPartyId){
         }).join('')}</tbody>
       </table></div>`;
 
-      // 🚨 THE FIX IS HERE 🚨
+      // 🚨 SMART INPUT HANDLER (No Cursor Jump) 🚨
       $$('input[data-i]',box).forEach(inp=>inp.oninput = e => {
         const i = +e.target.dataset.i;
         const f = e.target.dataset.f;
@@ -2737,23 +2742,23 @@ function renderNewInvoice(content, partyType, preselectPartyId){
         
         lines[i].total = lines[i].qty * lines[i].price;
         
-        // Check if the GST mode changed (e.g., user typed '0' in the last GST item)
-        const newGstStatus = lines.some(l => Number(l.gst_rate) > 0);
+        // Check if the user just changed the GST rate (e.g., typed '0' to remove GST)
+        const currentlyHasGst = lines.some(l => Number(l.gst_rate) > 0);
         
-        if (newGstStatus !== isGstEnabled) {
-          // If the GST columns need to appear/disappear, we must re-render
+        if (currentlyHasGst !== isGstEnabled) {
+          // If the presence of GST changed, we MUST re-render to add/remove columns
           renderLines();
         } else {
-          // Otherwise, just update the math and text without destroying the input box!
-          lines[i].gst_amount = newGstStatus ? (lines[i].total * (lines[i].gst_rate / 100)) : 0;
+          // Otherwise, just update the math and text without destroying the input
+          lines[i].gst_amount = currentlyHasGst ? (lines[i].total * (lines[i].gst_rate / 100)) : 0;
           
           const totalCell = box.querySelector(`[data-line-total="${i}"]`);
-          if(totalCell) totalCell.textContent = rs(lines[i].total + (newGstStatus ? lines[i].gst_amount : 0));
+          if(totalCell) totalCell.textContent = rs(lines[i].total + (currentlyHasGst ? lines[i].gst_amount : 0));
           
           const gstCell = box.querySelector(`[data-line-gst="${i}"]`);
           if(gstCell) gstCell.textContent = rs(lines[i].gst_amount);
           
-          updateSummary(newGstStatus);
+          updateSummary(currentlyHasGst);
         }
       });
       
@@ -2767,7 +2772,7 @@ function renderNewInvoice(content, partyType, preselectPartyId){
         
         line.price = Math.round(line.price * 100) / 100;
         line.unit = newUnit;
-        renderLines(); // Re-render on unit change because price changes
+        renderLines(); 
       });
       
       $$('[data-del]',box).forEach(b=>b.onclick = ()=>{ lines.splice(+b.dataset.del,1); renderLines(); });
@@ -2811,12 +2816,12 @@ function renderNewInvoice(content, partyType, preselectPartyId){
     const dv = dEl ? dEl.value : '';
     if(!dv){ toast('Pick a date','error'); return null; }
 
-    const isGstEnabled = lines.some(l => Number(l.gst_rate) > 0);
+    const currentIsGst = lines.some(l => Number(l.gst_rate) > 0);
     const disc = Number($('#ni-disc').value)||0;
     const paid = Number($('#ni-paid').value)||0;
     const notes = $('#ni-notes').value;
     const sub = lines.reduce((s,l)=>s+(Number(l.total)||0), 0);
-    const totalGst = isGstEnabled ? lines.reduce((s,l)=>s+(Number(l.gst_amount)||0), 0) : 0;
+    const totalGst = currentIsGst ? lines.reduce((s,l)=>s+(Number(l.gst_amount)||0), 0) : 0;
     
     const afterDisc = Math.max(0, sub - disc);
     const grandTotal = afterDisc + totalGst;
@@ -2832,7 +2837,7 @@ function renderNewInvoice(content, partyType, preselectPartyId){
       paid, due, notes,
       invoice_date: dv,
       tx_time: document.querySelector('#content input[name="tx_time"]').value,
-      gst_enabled: isGstEnabled,
+      gst_enabled: currentIsGst,
       gst_amount: totalGst
     };
     const { data: inv, error: invErr } = await sb.from('invoices').insert(invData).select().single();
@@ -2855,8 +2860,8 @@ function renderNewInvoice(content, partyType, preselectPartyId){
         price: l.price,
         total: l.total,
         cost_price: costAtSale,
-        gst_rate: isGstEnabled ? l.gst_rate : 0,
-        gst_amount: isGstEnabled ? l.gst_amount : 0
+        gst_rate: currentIsGst ? l.gst_rate : 0,
+        gst_amount: currentIsGst ? l.gst_amount : 0
       };
     });
 
