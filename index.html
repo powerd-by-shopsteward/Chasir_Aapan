@@ -3356,13 +3356,15 @@ function openProductForm(existing, prefill, onCreated){
             Is this a GST Product?
           </label>
           <div id="prf-gst-box" style="display:${p.is_gst?'block':'none'}; margin-top:8px;">
-            <select class="input" name="gst_rate" style="padding:6px 8px; font-size:12px;">
-              <option value="0" ${p.gst_rate==0?'selected':''}>0% (Exempt)</option>
-              <option value="5" ${p.gst_rate==5?'selected':''}>5%</option>
-              <option value="12" ${p.gst_rate==12?'selected':''}>12%</option>
-              <option value="18" ${p.gst_rate==18?'selected':''}>18%</option>
-              <option value="28" ${p.gst_rate==28?'selected':''}>28%</option>
-            </select>
+            <!-- HYBRID INPUT: Allows both Dropdown selection & Manual typing -->
+            <input class="input" type="number" step="any" min="0" name="gst_rate" list="gst-rate-options" value="${p.gst_rate !== undefined ? p.gst_rate : 18}" placeholder="Select or type %" style="padding:6px 8px; font-size:12px;">
+            <datalist id="gst-rate-options">
+              <option value="0">0% (Exempt)</option>
+              <option value="5">5%</option>
+              <option value="12">12%</option>
+              <option value="18">18%</option>
+              <option value="28">28%</option>
+            </datalist>
           </div>
         </div>
       </div>
@@ -3477,7 +3479,7 @@ function openProductForm(existing, prefill, onCreated){
       const isDual = fd.get('dual') === 'yes';
       const supplierId = fd.get('supplier_id') || null;
       const isGst = fd.get('is_gst') === 'on';
-      const gstRate = isGst ? Number(fd.get('gst_rate')) : 0;
+      const gstRate = isGst ? (Number(fd.get('gst_rate')) || 0) : 0;
 
       let data = {
         name: name,
