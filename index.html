@@ -6,7 +6,7 @@
      ============================================================ -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AgriDist — Distributor Manager</title>
+<title>Chasir Aapan</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌾</text></svg>">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -825,7 +825,7 @@ const SUP_CATS = ['Fertilizer','Pesticide','Seed','Equipment','Other'];
 const PRODUCT_CATS = ['Insecticide','Fungicide','Herbicide','Spreader','PGR','Bio stimulant','Fertilizer','Micro Nutrient','Seed','Other'];
 
 let SETTINGS = {
-  shop_name:'AgriDist', owner_name:'Owner', address:'', license:'',
+  shop_name:'Chasir Aapan', owner_name:'Owner', address:'', license:'',
   upi:'', phone:'', email:'', logo:'',
   gst_enabled:false, gst_number:'', gst_rate:18
 };
@@ -1182,7 +1182,7 @@ async function syncDB(){
     if(sett.error) throw sett.error;
     if(sett.data){
       SETTINGS = {
-        shop_name:   sett.data.shop_name   || 'AgriDist',
+        shop_name:   sett.data.shop_name   || 'Chasir Aapan',
         owner_name:  sett.data.owner_name  || 'Owner',
         address:     sett.data.address     || '',
         license:     sett.data.license     || '',
@@ -1226,12 +1226,12 @@ async function saveSettings(){
 
 async function initAuth(){
   // 1. Check 48-Hour Limit BEFORE loading session
-  const loginTime = localStorage.getItem('agridist_login_time');
+  const loginTime = localStorage.getItem('Chasir_Aapan_login_time');
   if (loginTime) {
     const hoursSinceLogin = (Date.now() - Number(loginTime)) / (1000 * 60 * 60);
     if (hoursSinceLogin >= 48) {
       await sb.auth.signOut();
-      localStorage.removeItem('agridist_login_time');
+      localStorage.removeItem('Chasir_Aapan_login_time');
     }
   }
 
@@ -1240,22 +1240,22 @@ async function initAuth(){
   SESSION = session;
 
   // 3. Record time if session exists but timer is missing
-  if (SESSION && !localStorage.getItem('agridist_login_time')) {
-     localStorage.setItem('agridist_login_time', Date.now().toString());
+  if (SESSION && !localStorage.getItem('Chasir_Aapan_login_time')) {
+     localStorage.setItem('Chasir_Aapan_login_time', Date.now().toString());
   }
 
   sb.auth.onAuthStateChange((event, s)=>{
     SESSION = s;
     if (event === 'SIGNED_IN') {
-      localStorage.setItem('agridist_login_time', Date.now().toString());
+      localStorage.setItem('Chasir_Aapan_login_time', Date.now().toString());
     } else if (event === 'SIGNED_OUT') {
-      localStorage.removeItem('agridist_login_time');
+      localStorage.removeItem('Chasir_Aapan_login_time');
     }
   });
 
   // 4. Start a timer to check every minute if the 48 hours are up
   setInterval(async () => {
-    const time = localStorage.getItem('agridist_login_time');
+    const time = localStorage.getItem('Chasir_Aapan_login_time');
     if (time && SESSION) {
       const hours = (Date.now() - Number(time)) / (1000 * 60 * 60);
       if (hours >= 48) {
@@ -1273,12 +1273,12 @@ async function login(email,password){
   SESSION = session;
   
   // Save the exact time they logged in
-  localStorage.setItem('agridist_login_time', Date.now().toString()); 
+  localStorage.setItem('Chasir_Aapan_login_time', Date.now().toString()); 
 }
 
 async function logout(){
   await sb.auth.signOut();
-  localStorage.removeItem('agridist_login_time'); // Clear the 48hr timer
+  localStorage.removeItem('Chasir_Aapan_login_time'); // Clear the 48hr timer
   sessionStorage.clear(); // 👈 Clears KPI count-up cache
   SESSION = null;
   location.hash = '#/';
@@ -6328,7 +6328,7 @@ function renderBackup(content){
           </div>
           <p style="font-size:13px; color:#334155; line-height:1.6;">
             Always save the downloaded <b>.json</b> file into a dedicated folder on your computer or Google Drive 
-            (e.g., <code>AgriDist_Backups</code>) and keep the last 4–5 weeks of files. If your device is lost, damaged, or you accidentally delete data, this file is your complete safety net.
+            (e.g., <code>Chasir_Aapan_Backups</code>) and keep the last 4–5 weeks of files. If your device is lost, damaged, or you accidentally delete data, this file is your complete safety net.
           </p>
         </div>
       </div>
@@ -7792,7 +7792,7 @@ window.BluetoothPrinter = (function(){
   }
 
   function saveDoc(doc, filename){
-    doc.save(filename || ('AgriDist-' + todayStr() + '.pdf'));
+    doc.save(filename || ('Chasir Aapan-' + todayStr() + '.pdf'));
     toast('PDF downloaded','success');
   }
 
@@ -8840,7 +8840,7 @@ document.addEventListener('click', function(e) {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(15);
     doc.setTextColor(0, 0, 0);
-    doc.text(clean(SETTINGS?.shop_name || 'AgriDist'), textX, y + 5);
+    doc.text(clean(SETTINGS?.shop_name || 'Chasir Aapan'), textX, y + 5);
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(9);
