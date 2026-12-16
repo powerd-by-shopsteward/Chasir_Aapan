@@ -961,21 +961,7 @@ function animateNumbers() {
     window.requestAnimationFrame(step);
   });
 }
-    // Set the initial text to the old cached value (or 0) right before it starts animating up
-    if (startNum > 0) {
-       if (isCurrency) {
-          const parts = startNum.toFixed(hasDecimals ? 2 : 0).split('.');
-          el.innerText = '₹' + inr(Number(parts[0])) + (hasDecimals ? '.' + parts[1] : '');
-       } else {
-          el.innerText = startNum % 1 === 0 ? Math.round(startNum).toLocaleString('en-IN') : startNum.toFixed(1);
-       }
-    } else {
-       el.innerText = isCurrency ? '₹0' : '0';
-    }
-
-    window.requestAnimationFrame(step);
-  });
-}
+   
      
 function openModal(html, onMount){
   const root = $('#modal-root');
