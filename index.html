@@ -895,70 +895,72 @@ window.LAST_KPI_CACHE = window.LAST_KPI_CACHE || {};
 function animateNumbers() {
   // Select all KPI values and mini-stat values
   const elements = document.querySelectorAll('.kpi-value, .mini-stat .val');
-  
+
   elements.forEach(el => {
-    const originalText = el.innerText;
+    const originalText = el.innerText.trim();
     const match = originalText.match(/[\d,.]+/);
     if (!match) return;
 
-    // Create a unique key for this number based on its label (e.g., "Total Sales")
+    // Unique key based on card label + current route
     const parentCard = el.closest('.kpi') || el.closest('.mini-stat');
     const labelEl = parentCard ? parentCard.querySelector('.kpi-label, .lbl') : null;
-    const key = labelEl ? labelEl.innerText.trim() : null;
+    const key = 'kpi_cache_' + location.hash + '_' + (labelEl ? labelEl.innerText.trim() : el.className);
 
     const rawText = match[0];
     const targetNum = parseFloat(rawText.replace(/,/g, ''));
     if (isNaN(targetNum)) return;
 
-    // CHECK CACHE: If the number hasn't changed, just render it normally (no animation)
-    if (key && window.LAST_KPI_CACHE[key] === originalText) {
-      el.innerText = originalText;
-      return; 
+    // Read previous value BEFORE updating cache
+    const prevText = sessionStorage.getItem(key);
+
+    // If first load or value unchanged -> no animation, zero flash
+    if (!prevText || prevText === originalText) {
+      sessionStorage.setItem(key, originalText);
+      return;
     }
 
-    // Save the new value to the cache
-    if (key) {
-      window.LAST_KPI_CACHE[key] = originalText;
-    }
+    // Value actually changed -> save new value and animate from old to new
+    sessionStorage.setItem(key, originalText);
+
+    const prevMatch = prevText.match(/[\d,.]+/);
+    const startNum = prevMatch ? parseFloat(prevMatch[0].replace(/,/g, '')) : 0;
 
     const isCurrency = originalText.includes('₹');
     const hasDecimals = rawText.includes('.');
-    const duration = 800; // Animation duration (800ms)
-    
+    const duration = 800;
+
     let startTime = null;
-    
-    // Start animating from the previous cached number, or 0 if it's a new page load
-    let startNum = 0;
-    if (key && window.LAST_KPI_CACHE[key]) {
-      const prevMatch = window.LAST_KPI_CACHE[key].match(/[\d,.]+/);
-      if (prevMatch) startNum = parseFloat(prevMatch[0].replace(/,/g, ''));
+
+    // FIXED formatter — does NOT call inr() twice
+    function formatVal(num) {
+      if (isCurrency) {
+        const fixed = num.toFixed(hasDecimals ? 2 : 0);
+        const parts = fixed.split('.');
+        const intFormatted = Number(parts[0]).toLocaleString('en-IN');
+        return '₹' + intFormatted + (hasDecimals ? '.' + parts[1] : '');
+      } else {
+        return num % 1 === 0 ? Math.round(num).toLocaleString('en-IN') : num.toFixed(1);
+      }
     }
 
     function step(timestamp) {
       if (!startTime) startTime = timestamp;
       const progress = Math.min((timestamp - startTime) / duration, 1);
-      
-      // Easing function for a smooth slow-down
       const easeProgress = 1 - Math.pow(1 - progress, 3);
-      
-      // Calculate current number smoothly between the start value and the new target value
       const currentNum = startNum + (targetNum - startNum) * easeProgress;
 
-      // Format the number with commas and currency symbol
-      if (isCurrency) {
-        const parts = currentNum.toFixed(hasDecimals ? 2 : 0).split('.');
-        el.innerText = '₹' + inr(Number(parts[0])) + (hasDecimals ? '.' + parts[1] : '');
-      } else {
-        el.innerText = currentNum % 1 === 0 ? Math.round(currentNum).toLocaleString('en-IN') : currentNum.toFixed(1);
-      }
+      el.innerText = formatVal(currentNum);
 
       if (progress < 1) {
         window.requestAnimationFrame(step);
       } else {
-        el.innerText = originalText; 
+        el.innerText = originalText;
       }
     }
-    
+
+    window.requestAnimationFrame(step);
+  });
+}
     // Set the initial text to the old cached value (or 0) right before it starts animating up
     if (startNum > 0) {
        if (isCurrency) {
@@ -1284,11 +1286,15 @@ async function login(email,password){
 
 async function logout(){
   await sb.auth.signOut();
-  localStorage.removeItem('agridist_login_time'); // Clear the timer
+  localStorage.removeItem('agridist_login_time'); // Clear the 48hr timer
+  sessionStorage.clear(); // 👈 Clears KPI count-up cache
   SESSION = null;
   location.hash = '#/';
   route();
 }
+
+
+     
 /* ============================================================
    PART 06 — SEARCH SELECT COMPONENT (reusable)
    ============================================================ */
