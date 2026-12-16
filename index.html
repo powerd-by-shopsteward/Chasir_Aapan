@@ -2219,12 +2219,20 @@ function openPartyForm(type, existing){
   const isRetailer = type === 'retailer';
   const table = isRetailer ? 'retailers' : 'farmers';
   const title = isRetailer ? 'Retailer' : 'Farmer';
-  const p = existing || { name:'', phone:'', address:'', joined_date:todayStr(), tx_time:'' };
+  const p = existing || { name:'', phone:'', address:'', farmer_id:'', joined_date:todayStr(), tx_time:'' };
+
   openModal(`
     <h2 style="font-size:16px;font-weight:600;margin-bottom:16px">${existing ? 'Edit' : 'New'} ${title}</h2>
     <form id="pf" style="display:flex;flex-direction:column;gap:12px">
       <div><label class="label">Name *</label><input class="input" name="name" required value="${esc(p.name||'')}" autofocus></div>
       <div><label class="label">Phone</label><input class="input" name="phone" value="${esc(p.phone||'')}"></div>
+      
+      ${!isRetailer ? `
+      <div>
+        <label class="label">Farmer ID (Optional)</label>
+        <input class="input" name="farmer_id" value="${esc(p.farmer_id||'')}" placeholder="Enter Govt. Farmer ID (if any)">
+      </div>` : ''}
+
       <div><label class="label">Address</label><input class="input" name="address" value="${esc(p.address||'')}"></div>
       ${dateTimeFieldHTML(p.joined_date||todayStr(), p.tx_time||'', isRetailer ? 'Onboarded' : 'Joined')}
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px">
@@ -2236,6 +2244,7 @@ function openPartyForm(type, existing){
       e.preventDefault();
       const dt = readDateTime(e.target); if(!dt) return;
       const fd = new FormData(e.target);
+      
       const data = {
         name: fd.get('name'),
         phone: fd.get('phone')||'',
@@ -2243,11 +2252,18 @@ function openPartyForm(type, existing){
         joined_date: dt.date,
         tx_time: dt.time
       };
+
+      // Only save farmer_id for farmers
+      if(!isRetailer){
+        data.farmer_id = (fd.get('farmer_id') || '').trim();
+      }
+
       const btn = root.querySelector('#pf-save');
       btn.disabled = true; btn.textContent = 'Saving...';
       let res;
       if(existing) res = await sb.from(table).update(data).eq('id', existing.id).select().single();
       else res = await sb.from(table).insert(data).select().single();
+      
       if(res.error){
         toast(res.error.message,'error');
         btn.disabled = false; btn.textContent = existing?'Update':'Save';
@@ -2281,8 +2297,9 @@ async function renderPartyProfile(content, id, type){
     <div class="page-head" style="margin-top:8px">
       <div>
         <h1>${esc(party.name)}</h1>
-        <p>
+                <p>
           ${party.phone ? '📞 ' + esc(party.phone) + '   ' : ''}
+          ${party.farmer_id ? '🆔 ' + esc(party.farmer_id) + '   ' : ''}
           Joined ${fmtDate(party.joined_date)}
             <span class="chip chip-amber" style="font-size:10px">${rating} ★</span>
         </p>
