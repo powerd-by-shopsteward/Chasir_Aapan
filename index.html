@@ -1431,7 +1431,7 @@ function renderLogin(){
   const shopLogo = SETTINGS.logo 
     ? `<img src="${SETTINGS.logo}" alt="Logo">` 
     : '🌾';
-  const shopName = SETTINGS.shop_name || 'AgriDist';
+  const shopName = SETTINGS.shop_name || 'Chasir Aapan';
 
   $('#app').innerHTML = `
     <div class="login-split">
@@ -7500,7 +7500,7 @@ window.BluetoothPrinter = (function(){
       encoder.align('center');
       // Changed to size(1,2) (tall) to prevent wrapping to the next line
       encoder.size(1, 2).bold(true);
-      encoder.text(SETTINGS.shop_name || 'AgriDist').newline();
+      encoder.text(SETTINGS.shop_name || 'Chasir Aapan').newline();
       encoder.size(1, 1).bold(false);
       
       encoder.newline(1); // Space between shop name and details
@@ -7679,7 +7679,7 @@ window.BluetoothPrinter = (function(){
     doc.setFont('helvetica','bold');
     doc.setFontSize(15);
     doc.setTextColor(0,0,0);
-    doc.text(clean(SETTINGS.shop_name || 'AgriDist'), textX, y + 5);
+    doc.text(clean(SETTINGS.shop_name || 'Chasir Aapan'), textX, y + 5);
 
     doc.setFont('helvetica','normal');
     doc.setFontSize(9);
