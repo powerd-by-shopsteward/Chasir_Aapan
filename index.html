@@ -6306,23 +6306,111 @@ function renderMyShop(content){
   });
 }
 /* ============================================================
-   PART 25 — BACKUP / RESTORE (Smart Merge Version)
+   PART 25 — BACKUP / RESTORE (Smart Merge Version + Guide)
    ============================================================ */
 function renderBackup(content){
   content.innerHTML = `
-    <div class="page-head"><div><h1>Backup &amp; Restore</h1><p>Download or restore your data</p></div></div>
+    <div class="page-head"><div><h1>Backup &amp; Restore</h1><p>Download, protect, and recover your business data</p></div></div>
 
-    <div class="card" style="margin-bottom:16px">
-      <div class="card-title">Download Backup</div>
-      <p style="color:var(--text-2);font-size:13px;margin-bottom:14px">Get a full JSON snapshot of all your data.</p>
-      <button id="btn-export" class="btn btn-primary">📥 Download Backup (JSON)</button>
+    <!-- 7-DAY ADVICE BANNER -->
+    <div class="card" style="margin-bottom:16px; background:#eff6ff; border-color:#bfdbfe;">
+      <div style="display:flex; align-items:flex-start; gap:12px;">
+        <div style="font-size:24px;">🛡️</div>
+        <div>
+          <div style="font-size:14px; font-weight:700; color:#1e3a8a; margin-bottom:4px;">
+            Golden Rule: Download a fresh backup every 7 days
+          </div>
+          <p style="font-size:13px; color:#334155; line-height:1.6;">
+            Always save the downloaded <b>.json</b> file into a dedicated folder on your computer or Google Drive 
+            (e.g., <code>AgriDist_Backups</code>) and keep the last 4–5 weeks of files. If your device is lost, damaged, or you accidentally delete data, this file is your complete safety net.
+          </p>
+        </div>
+      </div>
     </div>
 
+    <div class="grid-2" style="margin-bottom:16px; align-items:stretch;">
+      <!-- DOWNLOAD BACKUP -->
+      <div class="card" style="display:flex; flex-direction:column; justify-content:space-between;">
+        <div>
+          <div class="card-title">📥 Download Backup</div>
+          <p style="color:var(--text-2); font-size:13px; margin-bottom:14px; line-height:1.6;">
+            Get a full JSON snapshot of all your shop data: farmers, retailers, products, invoices, purchases, returns, expenses, and settings.
+          </p>
+        </div>
+        <div>
+          <button id="btn-export" class="btn btn-primary">📥 Download Backup (JSON)</button>
+          <p class="field-hint" style="margin-top:8px;">File format: <b>backup-YYYY-MM-DD.json</b></p>
+        </div>
+      </div>
+
+      <!-- RESTORE FROM BACKUP -->
+      <div class="card" style="display:flex; flex-direction:column; justify-content:space-between;">
+        <div>
+          <div class="card-title">📤 Restore from Backup</div>
+          <p style="color:var(--text-2); font-size:13px; margin-bottom:14px; line-height:1.6;">
+            Upload a previously downloaded <b>.json</b> backup file. This uses <b>Smart Merge</b>: existing records with the same ID are updated, and missing records are added safely.
+          </p>
+        </div>
+        <div>
+          <input type="file" id="restore-file" accept=".json" style="display:none">
+          <button id="btn-restore" class="btn btn-ghost">📤 Choose Backup File (.json)</button>
+          <p class="field-hint" style="margin-top:8px;">Only upload files generated from this app's Download Backup button.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- RULES & RECOVERY GUIDE -->
+    <div class="grid-2" style="margin-bottom:16px; align-items:stretch;">
+      <div class="card">
+        <div class="card-title">📋 Backup Rules &amp; Best Practices</div>
+        <ul style="font-size:13px; color:var(--text-2); line-height:1.8; padding-left:18px;">
+          <li><b>Frequency:</b> Download manually <b>every 7 days</b> (e.g., every Sunday) and before doing any major cleanup or restore.</li>
+          <li><b>Where to save:</b> Keep a folder on your PC/Laptop and sync it to Google Drive / OneDrive / WhatsApp to yourself.</li>
+          <li><b>File naming:</b> Keep the date in the filename (<code>backup-2026-12-16.json</code>) so you always know which is the latest.</li>
+          <li><b>Never edit the file:</b> Do not open and modify the JSON in Notepad; doing so can corrupt the structure.</li>
+          <li><b>Multiple devices:</b> Take a fresh backup before switching computers or clearing browser data.</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <div class="card-title">🔄 Which File to Upload &amp; How Recovery Works</div>
+        <ul style="font-size:13px; color:var(--text-2); line-height:1.8; padding-left:18px;">
+          <li><b>Valid File:</b> Only the <b>.json</b> file downloaded from the "Download Backup (JSON)" button above.</li>
+          <li><b>Step 1:</b> Click <b>Choose Backup File</b> and select your latest <code>backup-YYYY-MM-DD.json</code>.</li>
+          <li><b>Step 2:</b> Confirm the merge prompt. The app restores farmers, retailers, products, invoices, purchase bills, returns, expenses, and shop settings.</li>
+          <li><b>Safe Merge:</b> It does <b>not</b> erase newer records; it updates matching IDs and inserts missing ones.</li>
+          <li><b>After restore:</b> Wait a few seconds for sync to finish, then verify Dashboard and Invoices.</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- FREE VS PRO DATABASE BACKUP INFO -->
     <div class="card">
-      <div class="card-title">Restore from Backup</div>
-      <p style="color:var(--text-2);font-size:13px;margin-bottom:14px">This will MERGE rows from a backup file. Existing rows with the same ID will be updated. New rows will be added.</p>
-      <input type="file" id="restore-file" accept=".json" style="display:none">
-      <button id="btn-restore" class="btn btn-ghost">📤 Choose Backup File</button>
+      <div class="card-title">☁️ Automatic Cloud Backup — Free Database vs Pro Plan</div>
+      <div class="grid-2" style="margin-top:8px;">
+        <div style="padding:14px; border-radius:10px; background:#f8fafc; border:1px solid var(--border);">
+          <div style="font-size:13px; font-weight:700; color:var(--text); margin-bottom:6px;">Free Database Plan (Current)</div>
+          <ul style="font-size:12px; color:var(--text-2); line-height:1.7; padding-left:16px;">
+            <li>Data is stored securely in Supabase cloud (500 MB free).</li>
+            <li><b>No automatic daily export</b> is provided by default — you must use the manual <b>Download Backup</b> button every 7 days.</li>
+            <li>Best for single-shop use where the owner keeps weekly JSON backups on PC/Drive.</li>
+            <li>If cloud project is accidentally deleted or paused, recovery depends on your last downloaded <b>.json</b> file.</li>
+          </ul>
+        </div>
+
+        <div style="padding:14px; border-radius:10px; background:#f0fdf4; border:1px solid #bbf7d0;">
+          <div style="font-size:13px; font-weight:700; color:#15803d; margin-bottom:6px;">Pro / Automated Backup Plan</div>
+          <ul style="font-size:12px; color:#334155; line-height:1.7; padding-left:16px;">
+            <li>Automatic <b>daily cloud backup</b> of your database runs every night without manual clicks.</li>
+            <li>Point-in-time recovery + scheduled snapshots kept safely off-site.</li>
+            <li>Zero risk of forgetting the 7-day manual download; ideal for multi-staff or high-volume shops.</li>
+            <li>Can be set up using Supabase Pro daily backups or a scheduled backup script to your cloud storage.</li>
+          </ul>
+        </div>
+      </div>
+      <p class="field-hint" style="margin-top:12px;">
+        💡 Recommendation: On the free version, download a JSON backup every 7 days. For hands-free daily protection, upgrade to an automated Pro backup setup.
+      </p>
     </div>
   `;
 
@@ -6372,13 +6460,13 @@ function renderBackup(content){
         }
         toast('Analyzing backup...', 'info');
 
-        // 1. SCHEMA — the exact columns your Supabase tables accept
-              const SCHEMA = {
-          farmers:                 ['id','name','phone','address','joined_date','tx_time','gstin','created_at'],
-          retailers:               ['id','name','phone','address','joined_date','tx_time','gstin','created_at'],
-          products:                ['id','name','category','dual','unit','base_unit','pack_unit','pack_size','cost','selling_price','stock','low_stock_alert','primary_unit','supplier_id','created_at'],
-          invoices:                ['id','invoice_no','party_id','party_type','subtotal','discount','total','paid','due','notes','invoice_date','tx_time','gst_enabled','gst_amount','created_at'],
-          invoice_items:           ['id','invoice_id','product_id','product_name','dual','base_unit','pack_unit','pack_size','unit','qty','price','total','gst_rate','gst_amount','created_at'],
+        // 1. SCHEMA — updated with farmer_id, gst fields, selling_price, cost_price
+        const SCHEMA = {
+          farmers:                 ['id','name','phone','address','farmer_id','gstin','joined_date','tx_time','created_at'],
+          retailers:               ['id','name','phone','address','gstin','joined_date','tx_time','created_at'],
+          products:                ['id','name','category','dual','unit','base_unit','pack_unit','pack_size','cost','selling_price','is_gst','gst_rate','stock','low_stock_alert','primary_unit','supplier_id','created_at'],
+          invoices:                ['id','invoice_no','party_id','party_type','subtotal','discount','total','paid','due','notes','invoice_date','tx_time','gst_enabled','gst_rate','gst_amount','created_at'],
+          invoice_items:           ['id','invoice_id','product_id','product_name','dual','base_unit','pack_unit','pack_size','unit','qty','price','total','cost_price','gst_rate','gst_amount','created_at'],
           payments:                ['id','party_id','party_type','amount','mode','notes','payment_date','tx_time','created_at'],
           suppliers:               ['id','name','shop_name','phone','email','address','gst','category','notes','opening_balance','joined_date','tx_time','type','created_at'],
           supplier_invoices:       ['id','supplier_id','bill_no','bill_date','tx_time','subtotal','discount','total','paid','notes','gst_enabled','gst_amount','created_at'],
@@ -6431,19 +6519,17 @@ function renderBackup(content){
               out[key] = row[k];
             }
           }
-          // Auto-assign party_type if missing
           if(allowedCols.includes('party_type') && !out.party_type){
             out.party_type = 'farmer';
           }
           return out;
         }
 
-        // Build a merged dataset keyed by our table names
         const merged = {};
         for(const key in raw){
           if(!Array.isArray(raw[key]) || !raw[key].length) continue;
           const targetTable = SCHEMA[key] ? key : TABLE_ALIASES[key];
-          if(!targetTable) continue; // unknown table → skip silently
+          if(!targetTable) continue;
           merged[targetTable] = merged[targetTable] || [];
           merged[targetTable] = merged[targetTable].concat(raw[key]);
         }
