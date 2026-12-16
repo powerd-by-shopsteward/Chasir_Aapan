@@ -699,7 +699,7 @@ tbody tr:hover td{background:#fafbfc}
   .modal .grid-2,.modal .grid-3,.modal .grid-4{grid-template-columns:1fr}
 }
 
- /* ---- Bulletproof Print Layout ---- */
+/* ---- Bulletproof Print Layout ---- */
 @media print {
   @page {
     margin: 10mm;
@@ -708,14 +708,19 @@ tbody tr:hover td{background:#fafbfc}
 
   /* 1. Physically remove all non-invoice elements from the page */
   .sidebar, 
+  .sidebar-backdrop,
   .topbar, 
+  .top-utilities,
+  .top-search-wrap,
+  .util-btn,
+  .util-avatar,
   .mobile-header, 
   .page-head, 
   .page-actions, 
   #mobile-nav, 
-  .sidebar-backdrop, 
   #toast-root, 
   #calc-root, 
+  #global-search-dropdown,
   #sub-sidebar-pill, 
   #sub-top-banner,
   a[href="#/invoices"] { /* Hides the Back link */
@@ -729,15 +734,16 @@ tbody tr:hover td{background:#fafbfc}
     padding: 0 !important;
     width: 100% !important;
     height: auto !important;
-    min-height: 0 !important; /* Fixes the blank 2nd page */
+    min-height: 0 !important;
   }
 
-  /* 3. Remove all padding, margins, and flexbox constraints */
+  /* 3. Remove all padding, margins, and flex/scroll constraints */
   .layout, .main-wrap, .main, #content {
     display: block !important;
     width: 100% !important;
     max-width: 100% !important;
-    min-height: 0 !important; /* Fixes the blank 2nd page */
+    height: auto !important;
+    min-height: 0 !important;
     margin: 0 !important;
     padding: 0 !important;
     overflow: visible !important;
@@ -747,7 +753,7 @@ tbody tr:hover td{background:#fafbfc}
   #print-area {
     display: block !important;
     width: 100% !important;
-    max-width: 100% !important; /* Overrides the inline 720px limit */
+    max-width: 100% !important;
     margin: 0 !important;
     padding: 0 !important;
     border: none !important;
