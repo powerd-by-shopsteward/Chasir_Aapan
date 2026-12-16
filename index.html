@@ -5354,14 +5354,14 @@ function renderInventory(content){
 }
      
 /* ============================================================
-   PART 21 — PROFIT & LOSS (product-wise profitability)
+   PART 21 — PROFIT & LOSS (Product-wise profitability + Expenses)
    ============================================================ */
 function renderPnL(content){
   const today = todayStr();
   const firstOfMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0,10);
 
   content.innerHTML = `
-    <div class="page-head"><div><h1>Profit &amp; Loss</h1><p>Product-wise profitability</p></div></div>
+    <div class="page-head"><div><h1>Profit &amp; Loss</h1><p>Product-wise profitability &amp; net profit after expenses</p></div></div>
     <div class="card" style="margin-bottom:16px;display:flex;gap:10px;flex-wrap:wrap;align-items:end">
       <div><label class="label">From</label><input class="input" type="date" id="pnl-from" value="${firstOfMonth}" max="${today}"></div>
       <div><label class="label">To</label><input class="input" type="date" id="pnl-to" value="${today}" max="${today}"></div>
@@ -5373,7 +5373,9 @@ function renderPnL(content){
         <button class="btn btn-ghost btn-sm" id="pnl-year">This year</button>
       </div>
     </div>
-    <div class="grid-4" id="pnl-stats" style="margin-bottom:16px"></div>
+
+    <div id="pnl-stats" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-bottom:16px"></div>
+
     <div class="card">
       <div class="card-title">Product-wise Profit</div>
       <div class="tbl-wrap">
@@ -5399,7 +5401,11 @@ function renderPnL(content){
       const items = DB.invoice_items.filter(x=>x.invoice_id === inv.id);
       items.forEach(it=>{
         const p = DB.products.find(x=>x.id === it.product_id);
-        const costPerBase = p ? Number(p.cost)||0 : 0;
+        // Use historical cost_price if available, otherwise fallback to product cost
+        const costPerBase = it.cost_price !== undefined && it.cost_price !== null
+          ? Number(it.cost_price)
+          : (p ? Number(p.cost)||0 : 0);
+
         const baseQty = lineDeductBaseQty(it);
         const cost = baseQty * costPerBase;
         const rev = Number(it.total)||0;
@@ -5423,9 +5429,23 @@ function renderPnL(content){
       });
     });
 
-    const profit = totalRevenue - totalCost;
-    const margin = totalRevenue > 0 ? (profit/totalRevenue)*100 : 0;
-    return { perProduct, totalRevenue, totalCost, profit, margin, count: invs.length };
+    // Calculate Expenses in the selected date range
+    const exps = DB.expenses.filter(e=>{
+      const d = txDate(e,'expense_date');
+      return d >= from && d <= to;
+    });
+    const totalExpenses = exps.reduce((s,e)=>s + Number(e.amount||0), 0);
+
+    const mainProfit = totalRevenue - totalCost;
+    const margin = totalRevenue > 0 ? (mainProfit/totalRevenue)*100 : 0;
+
+    const profitAfterExpense = mainProfit - totalExpenses;
+    const netMargin = totalRevenue > 0 ? (profitAfterExpense/totalRevenue)*100 : 0;
+
+    return { 
+      perProduct, totalRevenue, totalCost, mainProfit, margin, 
+      totalExpenses, profitAfterExpense, netMargin, count: invs.length 
+    };
   }
 
   function render(){
@@ -5435,6 +5455,8 @@ function renderPnL(content){
     if(from > to){ toast('From cannot be after To','error'); return; }
 
     const r = compute(from, to);
+    const isMainProfit = r.mainProfit >= 0;
+    const isNetProfit = r.profitAfterExpense >= 0;
 
     $('#pnl-stats').innerHTML = `
       <div class="kpi">
@@ -5445,26 +5467,41 @@ function renderPnL(content){
         <div class="kpi-value">${rs(r.totalRevenue)}</div>
         <div class="kpi-trend">${r.count} invoices</div>
       </div>
+
       <div class="kpi">
         <div class="kpi-head">
           <div class="kpi-label">Cost of Goods</div>
           <div class="kpi-icon" style="background:var(--amber-bg);color:var(--amber)">📦</div>
         </div>
         <div class="kpi-value">${rs(r.totalCost)}</div>
+        <div class="kpi-trend">cost of items sold</div>
       </div>
+
       <div class="kpi">
         <div class="kpi-head">
-          <div class="kpi-label">${r.profit>=0?'Profit':'Loss'}</div>
-          <div class="kpi-icon" style="background:${r.profit>=0?'var(--green-bg)':'var(--red-bg)'};color:${r.profit>=0?'var(--green)':'var(--red)'}">${r.profit>=0?'📈':'📉'}</div>
+          <div class="kpi-label">Main Profit</div>
+          <div class="kpi-icon" style="background:${isMainProfit?'var(--green-bg)':'var(--red-bg)'};color:${isMainProfit?'var(--green)':'var(--red)'}">${isMainProfit?'📈':'📉'}</div>
         </div>
-        <div class="kpi-value" style="color:${r.profit>=0?'var(--green)':'var(--red)'}">${rs(r.profit)}</div>
+        <div class="kpi-value" style="color:${isMainProfit?'var(--green)':'var(--red)'}">${rs(r.mainProfit)}</div>
+        <div class="kpi-trend">Margin: ${r.margin.toFixed(1)}%</div>
       </div>
+
       <div class="kpi">
         <div class="kpi-head">
-          <div class="kpi-label">Margin</div>
-          <div class="kpi-icon" style="background:var(--purple-bg);color:var(--purple)">%</div>
+          <div class="kpi-label">Expenses</div>
+          <div class="kpi-icon" style="background:var(--red-bg);color:var(--red)">💸</div>
         </div>
-        <div class="kpi-value">${r.margin.toFixed(1)}%</div>
+        <div class="kpi-value" style="color:${r.totalExpenses > 0 ? 'var(--red)' : 'var(--text)'}">${rs(r.totalExpenses)}</div>
+        <div class="kpi-trend">rent, bills &amp; other</div>
+      </div>
+
+      <div class="kpi" style="border:1.5px solid ${isNetProfit ? '#bbf7d0' : '#fecaca'}; background:${isNetProfit ? '#f0fdf4' : '#fef2f2'}">
+        <div class="kpi-head">
+          <div class="kpi-label" style="font-weight:700;color:${isNetProfit ? '#15803d' : '#b91c1c'}">Profit After Expense</div>
+          <div class="kpi-icon" style="background:#fff;color:${isNetProfit?'var(--green)':'var(--red)'}">⚖️</div>
+        </div>
+        <div class="kpi-value" style="color:${isNetProfit?'var(--green)':'var(--red)'}">${rs(r.profitAfterExpense)}</div>
+        <div class="kpi-trend">Net Margin: <b style="color:${isNetProfit?'var(--green)':'var(--red)'}">${r.netMargin.toFixed(1)}%</b></div>
       </div>
     `;
 
